@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>minitasks | تحديات الالتزام والمكافآت</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Tajawal & Cairo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Tajawal', sans-serif;
+      background-color: #F8FAFC;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @keyframes pulseAmber {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+      50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+    }
+    .day-pulse {
+      animation: pulseAmber 2s infinite;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen pb-24">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-md flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Sticky Top Bar -->
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+    <div class="max-w-lg mx-auto px-4 h-16 flex items-center justify-between gap-2">
+      <!-- Logo -->
+      <div class="flex items-center gap-2">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <span class="font-extrabold text-lg tracking-tight text-slate-900">mini<span class="text-emerald-600">tasks</span></span>
+          <span class="block text-[10px] font-medium text-slate-500">1 نقطة = $0.05</span>
+        </div>
+      </div>
+
+      <!-- Right Controls: Balance Pill + Admin Toggle -->
+      <div class="flex items-center gap-2">
+        <button onclick="switchTab('wallet')" class="flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-amber-800 px-3 py-1.5 rounded-full transition text-xs sm:text-sm font-bold shadow-sm">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span id="header-balance-pts">0 نقطة</span>
+          <span class="text-emerald-700 font-extrabold" id="header-balance-usd">($0.00)</span>
+        </button>
+
+        <button id="admin-toggle-btn" onclick="toggleAdminView()" class="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition relative" title="لوحة المراجع / الأدمن">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+          </svg>
+          <span id="admin-badge" class="hidden absolute -top-1 -left-1 w-4 h-4 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-lg mx-auto px-4 pt-5 space-y-5">
+
+    <!-- ==================== TAB 1: CHALLENGES ==================== -->
+    <section id="view-challenges" class="space-y-5">
+      <!-- Active Challenge Section -->
+      <div id="active-challenge-container"></div>
+
+      <!-- Available Challenges Section -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-extrabold text-slate-900">التحديات المتاحة للانضمام</h2>
+          <span class="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">20 نقطة = $1.00</span>
+        </div>
+        <div id="available-challenges-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: WALLET ==================== -->
+    <section id="view-wallet" class="hidden space-y-5">
+      <!-- Big Balance Card -->
+      <div class="bg-gradient-to-br from-emerald-600 via-emerald-600 to-teal-700 rounded-2xl p-5 text-white shadow-lg shadow-emerald-600/20">
+        <div class="flex items-center justify-between mb-4">
+          <span class="text-emerald-100 text-sm font-medium">الرصيد المتاح للسحب</span>
+          <span class="bg-white/20 backdrop-blur-sm text-white text-xs px-2.5 py-1 rounded-full font-bold">1 نقطة = $0.05</span>
+        </div>
+        <div class="flex items-baseline gap-2 mb-1">
+          <span id="wallet-avail-usd" class="text-4xl font-extrabold tracking-tight">$0.00</span>
+          <span id="wallet-avail-pts" class="text-emerald-100 text-base font-bold">(0 نقطة)</span>
+        </div>
+
+        <div class="mt-4 pt-4 border-t border-white/15 flex items-center justify-between text-sm">
+          <div>
+            <span class="text-emerald-100 text-xs block">رصيد معلق (تحديات جارية)</span>
+            <span id="wallet-pending-text" class="font-bold">0 نقطة ($0.00)</span>
+          </div>
+          <div class="text-left">
+            <span class="text-emerald-100 text-xs block">الحد الأدنى للسحب</span>
+            <span class="font-bold">100 نقطة ($5.00)</span>
+          </div>
+        </div>
+
+        <!-- Progress Bar to Min Withdrawal -->
+        <div class="mt-3">
+          <div class="w-full h-2.5 bg-black/20 rounded-full overflow-hidden">
+            <div id="wallet-progress-bar" class="h-full bg-amber-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <p id="wallet-progress-label" class="text-[11px] text-emerald-50 mt-1.5 font-medium">باقي 100 نقطة للوصول للحد الأدنى للسحب</p>
+        </div>
+      </div>
+
+      <!-- Withdrawal Methods -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
+        <h3 class="text-sm font-extrabold text-slate-900 mb-3">طلب سحب الرصيد</h3>
+        <div class="grid grid-cols-3 gap-2 mb-4" id="withdraw-methods">
+          <button onclick="selectWithdrawMethod('BaridiMob')" data-method="BaridiMob" class="withdraw-method-btn p-3 rounded-xl border-2 border-emerald-500 bg-emerald-50/60 text-center transition">
+            <div class="text-lg mb-1">💳</div>
+            <div class="text-xs font-bold text-slate-800">بريدي موب</div>
+          </button>
+          <button onclick="selectWithdrawMethod('PayPal')" data-method="PayPal" class="withdraw-method-btn p-3 rounded-xl border-2 border-slate-100 bg-slate-50 hover:border-slate-200 text-center transition">
+            <div class="text-lg mb-1">🌐</div>
+            <div class="text-xs font-bold text-slate-800">PayPal</div>
+          </button>
+          <button onclick="selectWithdrawMethod('Flexy')" data-method="Flexy" class="withdraw-method-btn p-3 rounded-xl border-2 border-slate-100 bg-slate-50 hover:border-slate-200 text-center transition">
+            <div class="text-lg mb-1">📱</div>
+            <div class="text-xs font-bold text-slate-800">فليكسي</div>
+          </button>
+        </div>
+        <button id="withdraw-submit-btn" onclick="handleWithdrawRequest()" class="w-full py-3 rounded-xl font-bold text-sm bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+          طلب سحب عبر بريدي موب
+        </button>
+      </div>
+
+      <!-- Transaction History -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
+        <h3 class="text-sm font-extrabold text-slate-900 mb-3">سجل الحركات والنقاط</h3>
+        <div id="transactions-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ACCOUNTS (ELIGIBILITY) ==================== -->
+    <section id="view-accounts" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
+        <div class="flex items-start gap-3 mb-4">
+          <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">التحقق من أهلية الحسابات</h2>
+            <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">لفتح التحديات، يجب ربط حساب واحد على الأقل يمتلك <strong>200 متابع أو أكثر</strong> في إحدى المنصات.</p>
+          </div>
+        </div>
+
+        <form id="add-account-form" onsubmit="handleAddAccount(event)" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">المنصة</label>
+            <select id="acc-platform" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="Instagram">Instagram (إنستغرام)</option>
+              <option value="TikTok">TikTok (تيك توك)</option>
+              <option value="YouTube">YouTube (يوتيوب)</option>
+              <option value="X">X / Twitter (إكس)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">اسم المستخدم أو رابط الحساب</label>
+            <input id="acc-handle" type="text" required placeholder="مثال: @username أو رابط الحساب" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">عدد المتابعين الحالي</label>
+            <input id="acc-followers" type="number" min="0" required placeholder="مثال: 350" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition shadow-sm">
+            إضافة والتحقق من الحساب
+          </button>
+        </form>
+      </div>
+
+      <!-- Linked Accounts List -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
+        <h3 class="text-sm font-extrabold text-slate-900 mb-3">حساباتي المربوطة</h3>
+        <div id="accounts-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ADMIN REVIEW PANEL ==================== -->
+    <section id="view-admin" class="hidden space-y-5">
+      <div class="bg-slate-900 text-white rounded-2xl p-4 shadow-md">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <h2 class="text-base font-extrabold">وضع المراجع / الأدمن (MVP)</h2>
+          </div>
+          <button onclick="toggleAdminView()" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg font-bold transition">العودة للتطبيق</button>
+        </div>
+        <p class="text-xs text-slate-300 leading-relaxed">يمكنك هنا مراجعة روابط الإثبات اليومية، قبولها أو رفضها، أو محاكاة مرور يوم بدون تسليم لاختبار فقدان التارغت.</p>
+      </div>
+
+      <!-- Admin Simulation Tools -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 space-y-2.5">
+        <h3 class="text-sm font-extrabold text-slate-900">أدوات محاكاة التجربة</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="simulateMissedDay()" class="p-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold transition">
+            ⚠️ محاكاة مرور يوم بدون تسليم
+          </button>
+          <button onclick="resetDemoData()" class="p-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-bold transition">
+            🔄 إعادة تعيين التجربة
+          </button>
+        </div>
+      </div>
+
+      <!-- Pending Submissions -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
+        <h3 class="text-sm font-extrabold text-slate-900 mb-3">إثباتات اليوم قيد المراجعة</h3>
+        <div id="admin-submissions-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Submit Daily Proof Modal -->
+  <div id="proof-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">تسليم إثبات اليوم <span id="modal-day-num" class="text-amber-600"></span></h3>
+          <p class="text-xs text-slate-500">أرفق رابطَي المنشورين المطلوبين لليوم</p>
+        </div>
+        <button onclick="closeProofModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="proof-form" onsubmit="handleProofSubmit(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">رابط المنشور الأول</label>
+          <input id="proof-link-1" type="url" required placeholder="https://instagram.com/p/..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">رابط المنشور الثاني</label>
+          <input id="proof-link-2" type="url" required placeholder="https://instagram.com/p/..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition shadow-sm">
+          إرسال الإثبات للمراجعة (+<span id="modal-reward-pts">2</span> نقطة)
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reject Reason Modal (Admin) -->
+  <div id="reject-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4">
+      <h3 class="text-base font-extrabold text-slate-900">سبب رفض الإثبات</h3>
+      <input id="reject-reason-input" type="text" placeholder="مثال: الرابط لا يعمل أو المنشور مكرر" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+      <div class="flex gap-2">
+        <button onclick="confirmReject()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition">تأكيد الرفض</button>
+        <button onclick="closeRejectModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90">
+    <div class="max-w-lg mx-auto grid grid-cols-3 h-16">
+      <button onclick="switchTab('challenges')" data-tab="challenges" class="nav-btn flex flex-col items-center justify-center gap-1 text-emerald-600 font-bold transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+        </svg>
+        <span class="text-[11px]">التحديات</span>
+      </button>
+      <button onclick="switchTab('wallet')" data-tab="wallet" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400 font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
+        </svg>
+        <span class="text-[11px]">المحفظة</span>
+      </button>
+      <button onclick="switchTab('accounts')" data-tab="accounts" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400 font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+        </svg>
+        <span class="text-[11px]">حساباتي</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    const POINT_VALUE_USD = 0.05; // 1 Point = $0.05 USD
+    const MIN_WITHDRAW_POINTS = 100; // $5.00
+    const STORAGE_KEY = 'minitasks_mvp_state_v1';
+
+    let currentTab = 'challenges';
+    let isAdminView = false;
+    let selectedWithdrawMethod = 'BaridiMob';
+    let pendingRejectId = null;
+
+    // Default initial state for an alive MVP experience
+    function getDefaultState() {
+      const days = Array.from({ length: 30 }, (_, i) => {
+        if (i < 3) return 'completed';
+        if (i === 3) return 'current';
+        return 'locked';
+      });
+      return {
+        availablePoints: 6, // 3 completed days * 2 pts = $0.30
+        pendingPoints: 0,
+        accounts: [
+          { id: 'acc-1', platform: 'Instagram', handle: '@minitasks_creator', followers: 420 }
+        ],
+        activeChallenge: {
+          id: 'ch-30-posts',
+          title: 'نشر منشورين كل يوم لمدة 30 يوماً',
+          duration: 30,
+          dailyPoints: 2,
+          minFollowers: 200,
+          currentDay: 4,
+          days: days,
+          streakBroken: false,
+          riskAlert: false
+        },
+        availableChallenges: [
+          {
+            id: 'ch-14-reels',
+            title: 'نشر فيديو قصير يومياً لمدة 14 يوماً',
+            duration: 14,
+            dailyPoints: 3,
+            minFollowers: 200,
+            description: 'التزام يومي بنشر ريلز أو شورت واحد على الأقل بدون انقطاع.'
+          },
+          {
+            id: 'ch-21-thread',
+            title: 'كتابة منشور تفاعلي يومياً لمدة 21 يوماً',
+            duration: 21,
+            dailyPoints: 2,
+            minFollowers: 200,
+            description: 'تحدي بناء الجمهور والاستمرارية لمدة 3 أسابيع متتالية.'
+          }
+        ],
+        submissions: [],
+        transactions: [
+          { id: 'tx-1', title: 'إتمام اليوم 3 - نشر منشورين', points: 2, status: 'approved', date: 'أمس' },
+          { id: 'tx-2', title: 'إتمام اليوم 2 - نشر منشورين', points: 2, status: 'approved', date: 'قبل يومين' },
+          { id: 'tx-3', title: 'إتمام اليوم 1 - نشر منشورين', points: 2, status: 'approved', date: 'قبل 3 أيام' }
+        ]
+      };
+    }
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        return JSON.parse(raw);
+      } catch (e) {
+        return getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Failed to save state', e);
+      }
+    }
+
+    function formatUSD(points) {
+      return '$' + (points * POINT_VALUE_USD).toFixed(2);
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `${colors[type] || colors.info} px-4 py-3 rounded-2xl shadow-lg text-sm font-bold text-center transition-all duration-300 pointer-events-auto`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      isAdminView = false;
+      renderAll();
+    }
+
+    function toggleAdminView() {
+      isAdminView = !isAdminView;
+      renderAll();
+    }
+
+    // Live countdown to end of day (23:59:59)
+    function updateCountdown() {
+      const timerEl = document.getElementById('live-countdown');
+      if (!timerEl) return;
+      const now = new Date();
+      const end = new Date();
+      end.setHours(23, 59, 59, 999);
+      const diff = Math.max(0, end - now);
+      const h = String(Math.floor(diff / 3600000)).padStart(2, '0');
+      const m = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+      const s = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+      timerEl.textContent = `${h}:${m}:${s}`;
+    }
+
+    function hasEligibleAccount(minFollowers = 200) {
+      return state.accounts.some(acc => Number(acc.followers) >= minFollowers);
+    }
+
+    function renderHeader() {
+      document.getElementById('header-balance-pts').textContent = `${state.availablePoints} نقطة`;
+      document.getElementById('header-balance-usd').textContent = `(${formatUSD(state.availablePoints)})`;
+
+      const pendingCount = state.submissions.filter(s => s.status === 'pending').length;
+      const badge = document.getElementById('admin-badge');
+      if (pendingCount > 0) {
+        badge.textContent = pendingCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      const adminBtn = document.getElementById('admin-toggle-btn');
+      if (isAdminView) {
+        adminBtn.className = 'p-2 rounded-xl border border-amber-400 bg-amber-50 text-amber-700 transition relative';
+      } else {
+        adminBtn.className = 'p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition relative';
+      }
+    }
+
+    function renderViewsVisibility() {
+      ['challenges', 'wallet', 'accounts', 'admin'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (isAdminView) {
+          el.classList.toggle('hidden', v !== 'admin');
+        } else {
+          el.classList.toggle('hidden', v !== currentTab);
+        }
+      });
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = !isAdminView && btn.dataset.tab === currentTab;
+        btn.classList.toggle('text-emerald-600', isActive);
+        btn.classList.toggle('font-bold', isActive);
+        btn.classList.toggle('text-slate-400', !isActive);
+        btn.classList.toggle('font-medium', !isActive);
+      });
+    }
+
+    function renderChallenges() {
+      const container = document.getElementById('active-challenge-container');
+      const ch = state.activeChallenge;
+
+      if (!ch) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-6 text-center shadow-sm border border-slate-200/70">
+            <div class="text-3xl mb-2">🎯</div>
+            <h3 class="font-extrabold text-slate-900 text-sm">لا يوجد تحدي نشط حالياً</h3>
+            <p class="text-xs text-slate-500 mt-1">اختر أحد التحديات بالأسفل وابدأ سلسلة الالتزام!</p>
+          </div>
+        `;
+      } else {
+        const totalPts = ch.duration * ch.dailyPoints;
+        const completedCount = ch.days.filter(d => d === 'completed').length;
+        const currentDayStatus = ch.days[ch.currentDay - 1];
+
+        let statusBanner = '';
+        if (ch.streakBroken) {
+          statusBanner = `
+            <div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl p-3 text-xs font-bold flex items-center justify-between gap-2">
+              <span>⚠️ تم فقدان التارغت لتخلفك عن يوم واحد! يمكنك إعادة البدء من اليوم 1.</span>
+              <button onclick="restartActiveChallenge()" class="shrink-0 bg-rose-600 text-white px-3 py-1.5 rounded-lg text-[11px]">إعادة البدء</button>
+            </div>
+          `;
+        } else if (currentDayStatus === 'pending') {
+          statusBanner = `
+            <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-xs font-bold flex items-center justify-between gap-2">
+              <span>⏳ إثبات اليوم ${ch.currentDay} قيد المراجعة الآن.</span>
+              <button onclick="toggleAdminView()" class="shrink-0 underline">افتح لوحة الأدمن</button>
+            </div>
+          `;
+        }
+
+        const gridHTML = ch.days.map((d, idx) => {
+          const num = idx + 1;
+          let cls = 'bg-slate-100 text-slate-400';
+          if (d === 'completed') cls = 'bg-emerald-500 text-white shadow-sm';
+          else if (d === 'current') cls = 'bg-amber-400 text-slate-900 font-extrabold day-pulse';
+          else if (d === 'pending') cls = 'bg-amber-200 text-amber-900 border border-amber-400';
+          else if (d === 'missed') cls = 'bg-rose-500 text-white';
+          return `<div class="aspect-square rounded-lg flex items-center justify-center text-[11px] font-bold ${cls}" title="اليوم ${num}">${num}</div>`;
+        }).join('');
+
+        const canSubmit = !ch.streakBroken && currentDayStatus === 'current';
+
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-4 shadow-sm border ${ch.streakBroken ? 'border-rose-300' : 'border-emerald-200/80'} space-y-4">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="inline-flex items-center gap-1 text-[11px] font-bold ${ch.streakBroken ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'} px-2.5 py-0.5 rounded-full mb-1.5">
+                  ${ch.streakBroken ? 'تحدي متوقف' : 'تحدي نشط • اليوم ' + ch.currentDay + ' من ' + ch.duration}
+                </span>
+                <h2 class="text-base font-extrabold text-slate-900 leading-snug">${ch.title}</h2>
+              </div>
+              <div class="text-left shrink-0 bg-amber-50 border border-amber-200/70 rounded-xl px-2.5 py-1.5">
+                <div class="text-[10px] text-amber-700 font-medium">إجمالي الهدف</div>
+                <div class="text-sm font-extrabold text-emerald-700">${formatUSD(totalPts)}</div>
+              </div>
+            </div>
+
+            ${statusBanner}
+
+            <!-- 30-Day Heatmap Grid -->
+            <div>
+              <div class="flex items-center justify-between text-[11px] text-slate-500 mb-2 font-medium">
+                <span>سلسلة الالتزام (${completedCount}/${ch.duration} يوم)</span>
+                <span class="text-amber-600 font-bold">+${ch.dailyPoints} نقطة/يوم (${formatUSD(ch.dailyPoints)})</span>
+              </div>
+              <div class="grid grid-cols-10 gap-1.5">${gridHTML}</div>
+            </div>
+
+            <!-- Timer & Action -->
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+              <div>
+                <span class="text-[10px] text-slate-500 block font-medium">الوقت المتبقي لتسليم اليوم</span>
+                <span id="live-countdown" class="font-mono text-sm font-extrabold text-slate-800">--:--:--</span>
+              </div>
+              <button onclick="openProofModal()" ${canSubmit ? '' : 'disabled'} class="px-4 py-2.5 rounded-xl font-bold text-sm transition shadow-sm ${canSubmit ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+                ${currentDayStatus === 'pending' ? 'بانتظار المراجعة' : 'تسليم إثبات اليوم'}
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      // Render Available Challenges
+      const listEl = document.getElementById('available-challenges-list');
+      listEl.innerHTML = state.availableChallenges.map(item => {
+        const total = item.duration * item.dailyPoints;
+        const eligible = hasEligibleAccount(item.minFollowers);
+        return `
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">${item.title}</h3>
+                <p class="text-xs text-slate-500 mt-1">${item.description}</p>
+              </div>
+              <span class="shrink-0 bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-xs font-extrabold px-2.5 py-1 rounded-xl">${formatUSD(total)}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span class="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">📅 ${item.duration} يوم</span>
+              <span class="bg-amber-50 text-amber-700 px-2.5 py-1 rounded-lg">⭐ +${item.dailyPoints} نقطة/يوم</span>
+              <span class="${eligible ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'} px-2.5 py-1 rounded-lg">
+                ${eligible ? '✅' : '🔒'} +${item.minFollowers} متابع
+              </span>
+            </div>
+            <button onclick="joinChallenge('${item.id}')" class="w-full py-2.5 rounded-xl font-bold text-xs transition ${eligible ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}">
+              ${eligible ? 'ابدأ التحدي الآن' : 'يتطلب التحقق من حساب (+200 متابع)'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function joinChallenge(id) {
+      const target = state.availableChallenges.find(c => c.id === id);
+      if (!target) return;
+      if (!hasEligibleAccount(target.minFollowers)) {
+        showToast('أضف حساباً بـ 200 متابع على الأقل في تبويب "حساباتي" أولاً', 'warning');
+        switchTab('accounts');
+        return;
+      }
+      const days = Array.from({ length: target.duration }, (_, i) => (i === 0 ? 'current' : 'locked'));
+      state.activeChallenge = {
+        id: target.id,
+        title: target.title,
+        duration: target.duration,
+        dailyPoints: target.dailyPoints,
+        minFollowers: target.minFollowers,
+        currentDay: 1,
+        days,
+        streakBroken: false
+      };
+      saveState();
+      renderAll();
+      showToast('تم تفعيل التحدي الجديد بنجاح! بالتوفيق في الالتزام', 'success');
+    }
+
+    function restartActiveChallenge() {
+      if (!state.activeChallenge) return;
+      const dur = state.activeChallenge.duration;
+      state.activeChallenge.currentDay = 1;
+      state.activeChallenge.streakBroken = false;
+      state.activeChallenge.days = Array.from({ length: dur }, (_, i) => (i === 0 ? 'current' : 'locked'));
+      saveState();
+      renderAll();
+      showToast('تمت إعادة بدء التحدي من اليوم 1', 'info');
+    }
+
+    function openProofModal() {
+      const ch = state.activeChallenge;
+      if (!ch || ch.streakBroken) return;
+      document.getElementById('modal-day-num').textContent = ch.currentDay;
+      document.getElementById('modal-reward-pts').textContent = ch.dailyPoints;
+      document.getElementById('proof-link-1').value = '';
+      document.getElementById('proof-link-2').value = '';
+      document.getElementById('proof-modal').classList.remove('hidden');
+    }
+
+    function closeProofModal() {
+      document.getElementById('proof-modal').classList.add('hidden');
+    }
+
+    function handleProofSubmit(e) {
+      e.preventDefault();
+      const link1 = document.getElementById('proof-link-1').value.trim();
+      const link2 = document.getElementById('proof-link-2').value.trim();
+      const ch = state.activeChallenge;
+      if (!ch || !link1 || !link2) return;
+
+      const subId = 'sub-' + Date.now();
+      state.submissions.unshift({
+        id: subId,
+        challengeTitle: ch.title,
+        day: ch.currentDay,
+        points: ch.dailyPoints,
+        link1,
+        link2,
+        status: 'pending',
+        date: 'اليوم'
+      });
+
+      ch.days[ch.currentDay - 1] = 'pending';
+      state.pendingPoints += ch.dailyPoints;
+      state.transactions.unshift({
+        id: 'tx-' + Date.now(),
+        subId,
+        title: `إثبات اليوم ${ch.currentDay} - ${ch.title}`,
+        points: ch.dailyPoints,
+        status: 'pending',
+        date: 'اليوم'
+      });
+
+      saveState();
+      closeProofModal();
+      renderAll();
+      showToast('تم إرسال الإثبات بنجاح! يمكنك قبوله من لوحة الأدمن بالأعلى', 'success');
+    }
+
+    function renderWallet() {
+      document.getElementById('wallet-avail-usd').textContent = formatUSD(state.availablePoints);
+      document.getElementById('wallet-avail-pts').textContent = `(${state.availablePoints} نقطة)`;
+      document.getElementById('wallet-pending-text').textContent = `${state.pendingPoints} نقطة (${formatUSD(state.pendingPoints)})`;
+
+      const pct = Math.min(100, Math.round((state.availablePoints / MIN_WITHDRAW_POINTS) * 100));
+      document.getElementById('wallet-progress-bar').style.width = `${pct}%`;
+      const rem = Math.max(0, MIN_WITHDRAW_POINTS - state.availablePoints);
+      document.getElementById('wallet-progress-label').textContent = rem > 0
+        ? `باقي ${rem} نقطة (${formatUSD(rem)}) للوصول للحد الأدنى للسحب`
+        : 'أنت مؤهل الآن لطلب السحب!';
+
+      const btn = document.getElementById('withdraw-submit-btn');
+      btn.disabled = state.availablePoints < MIN_WITHDRAW_POINTS;
+      const labels = { BaridiMob: 'بريدي موب', PayPal: 'PayPal', Flexy: 'فليكسي' };
+      btn.textContent = `طلب سحب عبر ${labels[selectedWithdrawMethod]}`;
+
+      const txList = document.getElementById('transactions-list');
+      if (state.transactions.length === 0) {
+        txList.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">لا توجد حركات بعد</p>`;
+        return;
+      }
+      txList.innerHTML = state.transactions.map(tx => {
+        const badge = tx.status === 'approved'
+          ? '<span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">مكتمل</span>'
+          : tx.status === 'pending'
+          ? '<span class="text-[10px] font-bold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">قيد المراجعة</span>'
+          : '<span class="text-[10px] font-bold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full">مرفوض</span>';
+        return `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+            <div>
+              <div class="text-xs font-bold text-slate-800">${tx.title}</div>
+              <div class="flex items-center gap-2 mt-1">
+                ${badge}
+                <span class="text-[10px] text-slate-400">${tx.date}</span>
+              </div>
+              ${tx.reason ? `<div class="text-[10px] text-rose-600 mt-1">السبب: ${tx.reason}</div>` : ''}
+            </div>
+            <div class="text-left shrink-0">
+              <div class="text-xs font-extrabold ${tx.points >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${tx.points >= 0 ? '+' : ''}${tx.points} نقطة</div>
+              <div class="text-[10px] text-slate-500">${formatUSD(Math.abs(tx.points))}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectWithdrawMethod(method) {
+      selectedWithdrawMethod = method;
+      document.querySelectorAll('.withdraw-method-btn').forEach(btn => {
+        const active = btn.dataset.method === method;
+        btn.className = active
+          ? 'withdraw-method-btn p-3 rounded-xl border-2 border-emerald-500 bg-emerald-50/60 text-center transition'
+          : 'withdraw-method-btn p-3 rounded-xl border-2 border-slate-100 bg-slate-50 hover:border-slate-200 text-center transition';
+      });
+      renderWallet();
+    }
+
+    function handleWithdrawRequest() {
+      if (state.availablePoints < MIN_WITHDRAW_POINTS) return;
+      const pts = state.availablePoints;
+      state.availablePoints = 0;
+      state.transactions.unshift({
+        id: 'tx-w-' + Date.now(),
+        title: `طلب سحب رصيد (${selectedWithdrawMethod})`,
+        points: -pts,
+        status: 'pending',
+        date: 'الآن'
+      });
+      saveState();
+      renderAll();
+      showToast(`تم إرسال طلب السحب (${formatUSD(pts)}) بنجاح!`, 'success');
+    }
+
+    function renderAccounts() {
+      const list = document.getElementById('accounts-list');
+      if (state.accounts.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">لم تقم بإضافة أي حساب بعد</p>`;
+        return;
+      }
+      list.innerHTML = state.accounts.map(acc => {
+        const ok = Number(acc.followers) >= 200;
+        return `
+          <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <div>
+              <div class="text-xs font-extrabold text-slate-900">${acc.platform} • <span class="text-slate-600 font-medium">${acc.handle}</span></div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${acc.followers} متابع</div>
+            </div>
+            <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${ok ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+              ${ok ? '✅ مؤهل (+200 متابع)' : '❌ أقل من 200'}
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function handleAddAccount(e) {
+      e.preventDefault();
+      const platform = document.getElementById('acc-platform').value;
+      const handle = document.getElementById('acc-handle').value.trim();
+      const followers = Number(document.getElementById('acc-followers').value);
+      if (!handle || isNaN(followers)) return;
+
+      state.accounts.unshift({ id: 'acc-' + Date.now(), platform, handle, followers });
+      saveState();
+      document.getElementById('add-account-form').reset();
+      renderAll();
+      showToast(followers >= 200 ? 'تم ربط الحساب بنجاح وهو مؤهل للتحديات!' : 'تم إضافة الحساب (يتطلب 200 متابع لفتح التحديات)', followers >= 200 ? 'success' : 'warning');
+    }
+
+    function renderAdmin() {
+      const list = document.getElementById('admin-submissions-list');
+      const pending = state.submissions.filter(s => s.status === 'pending');
+      if (pending.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">لا توجد إثباتات قيد المراجعة حالياً.</p>`;
+        return;
+      }
+      list.innerHTML = pending.map(sub => `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-900">اليوم ${sub.day} • ${sub.challengeTitle}</span>
+            <span class="text-xs font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">+${sub.points} نقطة</span>
+          </div>
+          <div class="space-y-1 text-[11px]">
+            <a href="${sub.link1}" target="_blank" class="block text-emerald-700 hover:underline truncate">🔗 1: ${sub.link1}</a>
+            <a href="${sub.link2}" target="_blank" class="block text-emerald-700 hover:underline truncate">🔗 2: ${sub.link2}</a>
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button onclick="approveSubmission('${sub.id}')" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">✅ قبول (+${sub.points} نقطة)</button>
+            <button onclick="openRejectModal('${sub.id}')" class="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition">❌ رفض</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function approveSubmission(subId) {
+      const sub = state.submissions.find(s => s.id === subId);
+      if (!sub || sub.status !== 'pending') return;
+      sub.status = 'approved';
+
+      state.pendingPoints = Math.max(0, state.pendingPoints - sub.points);
+      state.availablePoints += sub.points;
+
+      const tx = state.transactions.find(t => t.subId === subId);
+      if (tx) tx.status = 'approved';
+
+      const ch = state.activeChallenge;
+      if (ch) {
+        ch.days[sub.day - 1] = 'completed';
+        if (sub.day < ch.duration) {
+          ch.currentDay = sub.day + 1;
+          ch.days[ch.currentDay - 1] = 'current';
+        }
+      }
+
+      saveState();
+      renderAll();
+      showToast(`تم قبول الإثبات! أضيفت +${sub.points} نقطة (${formatUSD(sub.points)}) للرصيد المتاح`, 'success');
+    }
+
+    function openRejectModal(subId) {
+      pendingRejectId = subId;
+      document.getElementById('reject-reason-input').value = '';
+      document.getElementById('reject-modal').classList.remove('hidden');
+    }
+
+    function closeRejectModal() {
+      pendingRejectId = null;
+      document.getElementById('reject-modal').classList.add('hidden');
+    }
+
+    function confirmReject() {
+      if (!pendingRejectId) return;
+      const reason = document.getElementById('reject-reason-input').value.trim() || 'لم يستوفِ شروط التحدي';
+      const sub = state.submissions.find(s => s.id === pendingRejectId);
+      if (sub) {
+        sub.status = 'rejected';
+        state.pendingPoints = Math.max(0, state.pendingPoints - sub.points);
+        const tx = state.transactions.find(t => t.subId === pendingRejectId);
+        if (tx) {
+          tx.status = 'rejected';
+          tx.reason = reason;
+        }
+        if (state.activeChallenge) {
+          state.activeChallenge.days[sub.day - 1] = 'current';
+        }
+      }
+      saveState();
+      closeRejectModal();
+      renderAll();
+      showToast('تم رفض الإثبات وإعادة اليوم للتسليم', 'error');
+    }
+
+    function simulateMissedDay() {
+      const ch = state.activeChallenge;
+      if (!ch) return;
+      ch.days[ch.currentDay - 1] = 'missed';
+      ch.streakBroken = true;
+      saveState();
+      isAdminView = false;
+      currentTab = 'challenges';
+      renderAll();
+      showToast('تمت محاكاة مرور يوم بدون تسليم — تم كسر التارغت!', 'error');
+    }
+
+    function resetDemoData() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = getDefaultState();
+      saveState();
+      renderAll();
+      showToast('تمت إعادة تعيين التجربة إلى الحالة الافتراضية', 'info');
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderViewsVisibility();
+      renderChallenges();
+      renderWallet();
+      renderAccounts();
+      renderAdmin();
+      updateCountdown();
+    }
+
+    // Boot
+    renderAll();
+    setInterval(updateCountdown, 1000);
+  </script>
+</body>
+</html>
