@@ -7,58 +7,26 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --primary: #059669;
-      --gold: #f59e0b;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
+      --bg: #f8fafc; --card: #ffffff; --primary: #059669;
+      --gold: #f59e0b; --text: #0f172a; --muted: #64748b; --border: #e2e8f0;
     }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 16px;
-    }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 16px; }
     .wrap { max-width: 720px; margin: 0 auto; }
-    .top {
-      display: flex; justify-content: space-between; align-items: center;
-      background: var(--card); padding: 14px 18px; border-radius: 16px;
-      border: 1px solid var(--border); margin-bottom: 16px;
-    }
-    .pill {
-      background: #ecfdf5; color: var(--primary); font-weight: 700;
-      padding: 6px 12px; border-radius: 999px; font-size: 14px;
-    }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 16px; padding: 16px; margin-bottom: 12px;
-    }
+    .top { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 14px 18px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 16px; }
+    .pill { background: #ecfdf5; color: var(--primary); font-weight: 700; padding: 6px 12px; border-radius: 999px; font-size: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
     .meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--muted); }
     .badge { background: #f1f5f9; padding: 4px 10px; border-radius: 8px; }
     .badge.gold { background: #fffbeb; color: #b45309; font-weight: 600; }
-    button {
-      background: var(--primary); color: #fff; border: 0;
-      padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer;
-    }
+    button { background: var(--primary); color: #fff; border: 0; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.secondary { background: #e2e8f0; color: var(--text); }
-    .modal {
-      position: fixed; inset: 0; background: rgba(15,23,42,.5);
-      display: none; align-items: center; justify-content: center; padding: 16px;
-    }
+    input, textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; }
+    .modal { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: none; align-items: center; justify-content: center; padding: 16px; }
     .modal.open { display: flex; }
-    .modal-box {
-      background: var(--card); width: 100%; max-width: 460px;
-      border-radius: 16px; padding: 20px;
-    }
-    input, textarea {
-      width: 100%; box-sizing: border-box; padding: 10px;
-      border: 1px solid var(--border); border-radius: 10px; margin-top: 8px;
-    }
+    .modal-box { background: var(--card); width: 100%; max-width: 460px; border-radius: 16px; padding: 20px; }
     .row { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
@@ -71,20 +39,35 @@
       <div style="display:flex;gap:8px;align-items:center">
         <span class="pill" id="balancePill">0 نقطة ($0.00)</span>
         <a href="admin.html" style="font-size:13px;color:var(--muted);text-decoration:none">لوحة الأدمن</a>
+        <button class="secondary hidden" id="logoutBtn" onclick="logout()">خروج</button>
       </div>
     </div>
 
-    <div class="card">
-      <strong>حساب المنصة للتحقق من الأهلية (+200 متابع)</strong>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-        <input id="followersInput" type="number" placeholder="عدد المتابعين" style="max-width:160px;margin:0" />
-        <input id="socialUrlInput" type="url" placeholder="رابط الحساب" style="flex:1;min-width:200px;margin:0" />
-        <button onclick="saveProfile()">حفظ</button>
+    <!-- شاشة تسجيل الدخول / إنشاء حساب -->
+    <div class="card" id="authCard">
+      <h3 style="margin-top:0">تسجيل الدخول / حساب جديد</h3>
+      <input id="emailInput" type="email" placeholder="البريد الإلكتروني" />
+      <input id="passwordInput" type="password" placeholder="كلمة المرور (6 أحرف فأكثر)" />
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button onclick="login()">تسجيل الدخول</button>
+        <button class="secondary" onclick="signup()">إنشاء حساب</button>
       </div>
     </div>
 
-    <h3>التحديات المتاحة</h3>
-    <div id="challengesList">جاري التحميل...</div>
+    <!-- محتوى التطبيق بعد الدخول -->
+    <div id="appArea" class="hidden">
+      <div class="card">
+        <strong>حساب المنصة للتحقق من الأهلية (+200 متابع)</strong>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+          <input id="followersInput" type="number" placeholder="عدد المتابعين" style="max-width:160px;margin:0" />
+          <input id="socialUrlInput" type="url" placeholder="رابط الحساب" style="flex:1;min-width:200px;margin:0" />
+          <button onclick="saveProfile()">حفظ</button>
+        </div>
+      </div>
+
+      <h3>التحديات المتاحة</h3>
+      <div id="challengesList">جاري التحميل...</div>
+    </div>
   </div>
 
   <div class="modal" id="submitModal">
@@ -104,21 +87,47 @@
     const SUPABASE_KEY = 'sb_publishable_yqjt1__E9BoYiq6PjkrHLA_6mHZ9CLC';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // معرف مؤقت للتجربة قبل تفعيل Auth
-    const DEMO_USER_ID = localStorage.getItem('mt_user_id') || crypto.randomUUID();
-    localStorage.setItem('mt_user_id', DEMO_USER_ID);
-
+    let currentUser = null;
     let currentFollowers = 0;
     let activeChallenge = null;
     let challengesCache = [];
 
-    async function init() {
-      await loadProfile();
-      await loadChallenges();
+    async function checkSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      currentUser = session?.user || null;
+      document.getElementById('authCard').classList.toggle('hidden', !!currentUser);
+      document.getElementById('appArea').classList.toggle('hidden', !currentUser);
+      document.getElementById('logoutBtn').classList.toggle('hidden', !currentUser);
+      if (currentUser) {
+        await loadProfile();
+        await loadChallenges();
+      }
+    }
+
+    async function login() {
+      const email = document.getElementById('emailInput').value.trim();
+      const password = document.getElementById('passwordInput').value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return alert('خطأ في الدخول: ' + error.message);
+      checkSession();
+    }
+
+    async function signup() {
+      const email = document.getElementById('emailInput').value.trim();
+      const password = document.getElementById('passwordInput').value;
+      const { error } = await sb.auth.signUp({ email, password });
+      if (error) return alert('خطأ في إنشاء الحساب: ' + error.message);
+      alert('تم إنشاء الحساب! يمكنكِ الآن تسجيل الدخول (أو تأكيد البريد إذا كان مفعّلاً في Supabase).');
+      checkSession();
+    }
+
+    async function logout() {
+      await sb.auth.signOut();
+      checkSession();
     }
 
     async function loadProfile() {
-      const { data } = await sb.from('profiles').select('*').eq('id', DEMO_USER_ID).maybeSingle();
+      const { data } = await sb.from('profiles').select('*').eq('id', currentUser.id).maybeSingle();
       if (data) {
         currentFollowers = data.followers_count || 0;
         document.getElementById('followersInput').value = currentFollowers;
@@ -131,12 +140,11 @@
     async function saveProfile() {
       const followers = Number(document.getElementById('followersInput').value || 0);
       const url = document.getElementById('socialUrlInput').value.trim();
-      const { error } = await sb.from('profiles').upsert({
-        id: DEMO_USER_ID,
+      const { error } = await sb.from('profiles').update({
         followers_count: followers,
         social_url: url,
         is_verified: followers >= 200
-      });
+      }).eq('id', currentUser.id);
       if (error) return alert('خطأ في الحفظ: ' + error.message);
       currentFollowers = followers;
       alert('تم حفظ بيانات الحساب');
@@ -157,7 +165,7 @@
       }
       challengesCache = data || [];
       if (!challengesCache.length) {
-        container.innerHTML = `<div class="card">لا توجد تحديات نشطة حالياً. أضيفي تحدياً من لوحة الأدمن.</div>`;
+        container.innerHTML = `<div class="card">لا توجد تحديات نشطة حالياً.</div>`;
         return;
       }
 
@@ -193,7 +201,7 @@
 
     async function joinChallenge(challengeId) {
       const { error } = await sb.from('user_challenges').insert({
-        user_id: DEMO_USER_ID,
+        user_id: currentUser.id,
         challenge_id: challengeId,
         current_streak: 0,
         status: 'active'
@@ -210,8 +218,7 @@
       const mode = activeChallenge.verification_mode || 'links';
       const fields = document.getElementById('dynamicFields');
       document.getElementById('modalTitle').textContent = `تسليم إثبات: ${activeChallenge.title}`;
-      document.getElementById('modalInstructions').textContent =
-        cfg.instructions || `طريقة الإثبات: ${mode}`;
+      document.getElementById('modalInstructions').textContent = cfg.instructions || `طريقة الإثبات: ${mode}`;
 
       if (mode === 'links') {
         const count = Number(cfg.required_links || activeChallenge.daily_posts_required || 2);
@@ -231,9 +238,7 @@
       document.getElementById('submitModal').classList.add('open');
     }
 
-    function closeModal() {
-      document.getElementById('submitModal').classList.remove('open');
-    }
+    function closeModal() { document.getElementById('submitModal').classList.remove('open'); }
 
     async function submitProof() {
       if (!activeChallenge) return;
@@ -248,22 +253,19 @@
       const { data: uc } = await sb
         .from('user_challenges')
         .select('id, current_streak')
-        .eq('user_id', DEMO_USER_ID)
+        .eq('user_id', currentUser.id)
         .eq('challenge_id', activeChallenge.id)
         .eq('status', 'active')
         .maybeSingle();
 
       if (!uc) return alert('انضم للتحدي أولاً قبل تسليم الإثبات.');
 
-      const proofUrl1 = payload.link_1 || payload.screenshot_url || payload.proof_link || 'payload-only';
-      const proofUrl2 = payload.link_2 || null;
-
       const { error } = await sb.from('daily_submissions').insert({
         user_challenge_id: uc.id,
-        user_id: DEMO_USER_ID,
+        user_id: currentUser.id,
         day_number: (uc.current_streak || 0) + 1,
-        proof_url_1: proofUrl1,
-        proof_url_2: proofUrl2,
+        proof_url_1: payload.link_1 || payload.screenshot_url || payload.proof_link || 'payload-only',
+        proof_url_2: payload.link_2 || null,
         proof_payload: payload,
         status: 'pending'
       });
@@ -277,7 +279,7 @@
       return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
 
-    init();
+    checkSession();
   </script>
 </body>
 </html>
