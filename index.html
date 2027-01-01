@@ -61,10 +61,13 @@
           <strong>حساب المنصة للتحقق من الأهلية (+200 متابع)</strong>
           <span id="verifyStatus" class="badge wait">غير موثّق</span>
         </div>
-        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <div id="verifyForm" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
           <input id="followersInput" type="number" placeholder="عدد المتابعين" style="max-width:160px;margin:0" />
           <input id="socialUrlInput" type="url" placeholder="رابط الحساب" style="flex:1;min-width:200px;margin:0" />
-          <button onclick="saveProfile()">إرسال للتحقق</button>
+          <button id="verifyBtn" onclick="saveProfile()">إرسال للتحقق</button>
+        </div>
+        <div id="verifiedNote" class="hidden" style="margin-top:8px;font-size:13px;color:var(--muted)">
+          تم اعتماد حسابكِ. <button class="secondary" style="padding:4px 10px;font-size:12px" onclick="toggleVerifyForm()">تحديث الرابط</button>
         </div>
       </div>
 
@@ -90,7 +93,6 @@
     const SUPABASE_KEY = 'sb_publishable_yqjt1__E9BoYiq6PjkrHLA_6mHZ9CLC';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // 32 نقطة = $0.08 (تقريباً $0.0025 للنقطة، و960 نقطة في 30 يوماً = $2.40 - $2.50)
     const POINT_VALUE_USD = 0.08 / 32;
 
     let currentUser = null;
@@ -136,6 +138,10 @@
       checkSession();
     }
 
+    function toggleVerifyForm() {
+      document.getElementById('verifyForm').classList.toggle('hidden');
+    }
+
     async function loadProfile() {
       const { data } = await sb.from('profiles').select('*').eq('id', currentUser.id).maybeSingle();
       if (data) {
@@ -149,15 +155,24 @@
         }
 
         const badge = document.getElementById('verifyStatus');
+        const verifyForm = document.getElementById('verifyForm');
+        const verifiedNote = document.getElementById('verifiedNote');
+
         if (isVerified) {
-          badge.textContent = 'موثّق ومؤهل';
+          badge.textContent = 'موثّق ومؤهل ✓';
           badge.className = 'badge ok';
+          verifyForm.classList.add('hidden');
+          verifiedNote.classList.remove('hidden');
         } else if (data.social_url) {
           badge.textContent = 'قيد مراجعة الأدمن';
           badge.className = 'badge wait';
+          verifyForm.classList.remove('hidden');
+          verifiedNote.classList.add('hidden');
         } else {
           badge.textContent = 'غير موثّق';
           badge.className = 'badge wait';
+          verifyForm.classList.remove('hidden');
+          verifiedNote.classList.add('hidden');
         }
 
         const pts = data.available_points || 0;
@@ -217,12 +232,17 @@
         return;
       }
 
-      container.innerHTML = challengesCache.map(ch => {
+      container.innerHTML = challengesCache.map((ch, idx) => {
         const cfg = ch.config || {};
         const targetUsd = cfg.target_usd != null ? Number(cfg.target_usd).toFixed(2) : '2.50';
         const dailyUsd = cfg.daily_usd != null ? Number(cfg.daily_usd).toFixed(2) : '0.08';
-        const eligible = isVerified && currentFollowers >= (ch.min_followers || 0);
+
+        // شرط +200 متابع يطبق على التحدي الأول فقط (أو إذا لم يُعطَّل في config)
+        const isFirstChallenge = idx === challengesCache.length - 1 ? false : (cfg.require_follower_check === true);
+        const needsFollowerCheck = (ch.min_followers || 0) > 0 && (cfg.require_follower_check !== false) && (idx === 0 || isFirstChallenge);
+        const eligible = !needsFollowerCheck || (isVerified && currentFollowers >= (ch.min_followers || 0));
         const isJoined = joinedChallengeIds.has(ch.id);
+        const canSubmit = isJoined || eligible;
 
         return `
           <div class="card">
@@ -235,14 +255,14 @@
               <span class="badge">النوع: ${escapeHtml(ch.challenge_type)}</span>
               <span class="badge">${ch.duration_days} يوم</span>
               <span class="badge">+${ch.points_per_day} نقطة/يوم ($${dailyUsd})</span>
-              <span class="badge">حد أدنى: ${ch.min_followers} متابع</span>
+              ${needsFollowerCheck ? `<span class="badge">حد أدنى: ${ch.min_followers} متابع</span>` : ''}
               ${cfg.required_hashtag ? `<span class="badge">وسم: ${escapeHtml(cfg.required_hashtag)}</span>` : ''}
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button ${(eligible && !isJoined) ? '' : 'disabled'} onclick="joinChallenge('${ch.id}')">
                 ${isJoined ? 'منضم ✓' : (eligible ? 'انضمام للتحدي' : (isVerified ? 'غير مؤهل (أقل من الحد الأدنى)' : 'بانتظار تحقق الأدمن'))}
               </button>
-              <button class="secondary" ${(eligible && isJoined) ? '' : 'disabled'} onclick="openSubmitModal('${ch.id}')">تسليم إثبات اليوم</button>
+              <button class="secondary" ${canSubmit ? '' : 'disabled'} onclick="openSubmitModal('${ch.id}')">تسليم إثبات اليوم</button>
             </div>
           </div>
         `;
