@@ -98,7 +98,7 @@
 
     function showDiag(msg) {
       const box = document.getElementById('diagBox');
-      box.textContent = msg;
+      box.innerHTML = `${escapeHtml(msg)} <button class="secondary" style="padding:4px 10px;font-size:12px;margin-right:8px" onclick="loadBoard()">إعادة المحاولة</button>`;
       box.classList.remove('hidden');
     }
 
@@ -158,124 +158,133 @@
     }
 
     async function loadBoard() {
+      const board = document.getElementById('challengesBoard');
+      const payBox = document.getElementById('payoutsList');
       const errors = [];
 
-      const chRes = await sb.from('challenges').select('*').order('created_at', { ascending: false });
-      if (chRes.error) errors.push('challenges: ' + chRes.error.message);
+      try {
+        const [chRes, verRes, ucRes, subRes, payRes] = await Promise.allSettled([
+          sb.from('challenges').select('*').order('created_at', { ascending: false }),
+          sb.from('profiles').select('id, email, social_url, followers_count, is_verified').eq('is_verified', false).not('social_url', 'is', null),
+          sb.from('user_challenges').select('id, user_id, challenge_id, current_streak'),
+          sb.from('daily_submissions').select('*').eq('status', 'pending').order('created_at', { ascending: false }),
+          sb.from('payout_requests').select('*').order('created_at', { ascending: false })
+        ]);
 
-      const verRes = await sb
-        .from('profiles')
-        .select('id, email, social_url, followers_count, is_verified')
-        .eq('is_verified', false)
-        .not('social_url', 'is', null);
-      if (verRes.error) errors.push('profiles: ' + verRes.error.message);
+        const unwrap = (res, name) => {
+          if (res.status === 'rejected') {
+            errors.push(`${name}: ${res.reason?.message || res.reason}`);
+            return [];
+          }
+          if (res.value?.error) {
+            errors.push(`${name}: ${res.value.error.message}`);
+            return [];
+          }
+          return res.value?.data || [];
+        };
 
-      const subRes = await sb
-        .from('daily_submissions')
-        .select('*, user_challenges(id, user_id, challenge_id, current_streak)')
-        .eq('status', 'pending')
-        .order('created_at', { ascending: false });
-      if (subRes.error) errors.push('daily_submissions: ' + subRes.error.message);
+        const challenges = unwrap(chRes, 'challenges');
+        const verifications = unwrap(verRes, 'profiles');
+        const userChallenges = unwrap(ucRes, 'user_challenges');
+        const submissions = unwrap(subRes, 'daily_submissions');
+        const payouts = unwrap(payRes, 'payout_requests');
 
-      const payRes = await sb.from('payout_requests').select('*').order('created_at', { ascending: false });
-      if (payRes.error) errors.push('payout_requests: ' + payRes.error.message);
+        const ucById = new Map(userChallenges.map(u => [u.id, u]));
 
-      if (errors.length) {
-        showDiag('تنبيهات قاعدة البيانات: ' + errors.join(' | '));
-      } else {
-        document.getElementById('diagBox').classList.add('hidden');
-      }
+        if (!challenges.length) {
+          board.innerHTML = '<div class="card">لا توجد تحديات بعد.</div>';
+        } else {
+          board.innerHTML = challenges.map(c => {
+            const cfg = c.config || {};
+            const requiresCheck = cfg.require_follower_check === true;
+            const chSubs = submissions.filter(s => ucById.get(s.user_challenge_id)?.challenge_id === c.id);
 
-      const challenges = chRes.data || [];
-      const verifications = verRes.data || [];
-      const submissions = subRes.data || [];
-      const payouts = payRes.data || [];
-
-      const board = document.getElementById('challengesBoard');
-      if (!challenges.length) {
-        board.innerHTML = '<div class="card">لا توجد تحديات بعد.</div>';
-      } else {
-        board.innerHTML = challenges.map(c => {
-          const cfg = c.config || {};
-          const requiresCheck = cfg.require_follower_check === true;
-          const chSubs = submissions.filter(s => s.user_challenges?.challenge_id === c.id);
-
-          const verHtml = requiresCheck ? `
-            <div class="sub-panel">
-              <strong>طلبات التحقق الخاصة بالتحدي (${verifications.length})</strong>
-              ${verifications.length ? verifications.map(p => `
-                <div class="item">
-                  <div>
-                    <strong>${escapeHtml(p.email || p.id)}</strong>
-                    <span class="badge">${p.followers_count || 0} متابع</span>
-                    <div style="font-size:12px;color:#475569;word-break:break-all">
-                      <a href="${escapeAttr(p.social_url)}" target="_blank" rel="noopener">${escapeHtml(p.social_url)}</a>
+            const verHtml = requiresCheck ? `
+              <div class="sub-panel">
+                <strong>طلبات التحقق الخاصة بالتحدي (${verifications.length})</strong>
+                ${verifications.length ? verifications.map(p => `
+                  <div class="item">
+                    <div>
+                      <strong>${escapeHtml(p.email || p.id)}</strong>
+                      <span class="badge">${p.followers_count || 0} متابع</span>
+                      <div style="font-size:12px;color:#475569;word-break:break-all">
+                        <a href="${escapeAttr(p.social_url)}" target="_blank" rel="noopener">${escapeHtml(p.social_url)}</a>
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:8px">
+                      <button onclick="setVerification('${p.id}', true)">اعتماد</button>
+                      <button class="reject" onclick="setVerification('${p.id}', false)">رفض</button>
                     </div>
                   </div>
-                  <div style="display:flex;gap:8px">
-                    <button onclick="setVerification('${p.id}', true)">اعتماد</button>
-                    <button class="reject" onclick="setVerification('${p.id}', false)">رفض</button>
-                  </div>
-                </div>
-              `).join('') : '<div style="font-size:13px;color:#64748b;margin-top:6px">لا توجد طلبات تحقق معلقة.</div>'}
-            </div>
-          ` : '';
-
-          const subsHtml = `
-            <div class="sub-panel">
-              <strong>الموافقة على المنشورات / الإثباتات (${chSubs.length})</strong>
-              ${chSubs.length ? chSubs.map(s => `
-                <div class="item">
-                  <div style="flex:1">
-                    <strong>اليوم ${s.day_number}</strong> — مستخدم: <code>${escapeHtml(s.user_id)}</code>
-                    <pre>${escapeHtml(JSON.stringify(s.proof_payload || {}, null, 2))}</pre>
-                  </div>
-                  <div style="display:flex;gap:8px">
-                    <button onclick="reviewSub('${s.id}', 'approved')">قبول (+${c.points_per_day})</button>
-                    <button class="reject" onclick="reviewSub('${s.id}', 'rejected')">رفض</button>
-                  </div>
-                </div>
-              `).join('') : '<div style="font-size:13px;color:#64748b;margin-top:6px">لا توجد منشورات بانتظار الموافقة.</div>'}
-            </div>
-          `;
-
-          return `
-            <div class="challenge-box">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                <div>
-                  <strong style="font-size:16px">${escapeHtml(c.title)}</strong>
-                  <span class="badge ${c.is_active ? 'ok' : ''}">${c.is_active ? 'نشط' : 'متوقف'}</span>
-                  <span class="badge">${requiresCheck ? `شرط ${c.min_followers || 200}+ متابع` : 'بدون شرط متابعين'}</span>
-                </div>
-                <button class="secondary" onclick="toggleActive('${c.id}', ${!c.is_active})">${c.is_active ? 'إيقاف التحدي' : 'تفعيل التحدي'}</button>
+                `).join('') : '<div style="font-size:13px;color:#64748b;margin-top:6px">لا توجد طلبات تحقق معلقة.</div>'}
               </div>
-              <div style="font-size:13px;color:#64748b;margin-top:6px">
-                الوسيلة: ${escapeHtml(c.verification_mode)} | النقاط: +${c.points_per_day}/يوم | الهدف: $${Number(cfg.target_usd || 2.5).toFixed(2)}
+            ` : '';
+
+            const subsHtml = `
+              <div class="sub-panel">
+                <strong>الموافقة على المنشورات / الإثباتات (${chSubs.length})</strong>
+                ${chSubs.length ? chSubs.map(s => `
+                  <div class="item">
+                    <div style="flex:1">
+                      <strong>اليوم ${s.day_number}</strong> — مستخدم: <code>${escapeHtml(s.user_id)}</code>
+                      <pre>${escapeHtml(JSON.stringify(s.proof_payload || {}, null, 2))}</pre>
+                    </div>
+                    <div style="display:flex;gap:8px">
+                      <button onclick="reviewSub('${s.id}', 'approved')">قبول (+${c.points_per_day})</button>
+                      <button class="reject" onclick="reviewSub('${s.id}', 'rejected')">رفض</button>
+                    </div>
+                  </div>
+                `).join('') : '<div style="font-size:13px;color:#64748b;margin-top:6px">لا توجد منشورات بانتظار الموافقة.</div>'}
               </div>
-              ${verHtml}
-              ${subsHtml}
+            `;
+
+            return `
+              <div class="challenge-box">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <div>
+                    <strong style="font-size:16px">${escapeHtml(c.title)}</strong>
+                    <span class="badge ${c.is_active ? 'ok' : ''}">${c.is_active ? 'نشط' : 'متوقف'}</span>
+                    <span class="badge">${requiresCheck ? `شرط ${c.min_followers || 200}+ متابع` : 'بدون شرط متابعين'}</span>
+                  </div>
+                  <button class="secondary" onclick="toggleActive('${c.id}', ${!c.is_active})">${c.is_active ? 'إيقاف التحدي' : 'تفعيل التحدي'}</button>
+                </div>
+                <div style="font-size:13px;color:#64748b;margin-top:6px">
+                  الوسيلة: ${escapeHtml(c.verification_mode)} | النقاط: +${c.points_per_day}/يوم | الهدف: $${Number(cfg.target_usd || 2.5).toFixed(2)}
+                </div>
+                ${verHtml}
+                ${subsHtml}
+              </div>
+            `;
+          }).join('');
+        }
+
+        payBox.innerHTML = payouts.length ? payouts.map(p => `
+          <div class="item">
+            <div>
+              <strong>${escapeHtml(p.card_holder_name)}</strong> — <span class="badge ok">Visa</span>
+              <span class="badge">$${Number(p.amount_usd || 0).toFixed(2)} (${p.points_requested} نقطة)</span>
+              <span class="badge">${escapeHtml(p.status)}</span>
+              <div style="font-size:12px;color:#475569;margin-top:4px">
+                البطاقة: <strong>${escapeHtml(p.visa_number)}</strong> | الانتهاء: <strong>${escapeHtml(p.expiry_date)}</strong>
+              </div>
             </div>
-          `;
-        }).join('');
+            <div style="display:flex;gap:8px">
+              <button onclick="updatePayoutStatus('${p.id}', 'paid')">تم الإرسال</button>
+              <button class="reject" onclick="updatePayoutStatus('${p.id}', 'rejected')">رفض</button>
+            </div>
+          </div>
+        `).join('') : 'لا توجد طلبات دفع حالياً.';
+
+        if (errors.length) {
+          showDiag('تنبيهات قاعدة البيانات: ' + errors.join(' | '));
+        } else {
+          document.getElementById('diagBox').classList.add('hidden');
+        }
+      } catch (e) {
+        showDiag('خطأ أثناء تحميل اللوحة: ' + (e?.message || String(e)));
+        if (board.textContent.includes('جاري التحميل')) board.innerHTML = '<div class="card">تعذر التحميل.</div>';
+        if (payBox.textContent.includes('جاري التحميل')) payBox.innerHTML = 'تعذر التحميل.';
       }
-
-      const payBox = document.getElementById('payoutsList');
-      payBox.innerHTML = payouts.length ? payouts.map(p => `
-        <div class="item">
-          <div>
-            <strong>${escapeHtml(p.card_holder_name)}</strong> — <span class="badge ok">Visa</span>
-            <span class="badge">$${Number(p.amount_usd || 0).toFixed(2)} (${p.points_requested} نقطة)</span>
-            <span class="badge">${escapeHtml(p.status)}</span>
-            <div style="font-size:12px;color:#475569;margin-top:4px">
-              البطاقة: <strong>${escapeHtml(p.visa_number)}</strong> | الانتهاء: <strong>${escapeHtml(p.expiry_date)}</strong>
-            </div>
-          </div>
-          <div style="display:flex;gap:8px">
-            <button onclick="updatePayoutStatus('${p.id}', 'paid')">تم الإرسال</button>
-            <button class="reject" onclick="updatePayoutStatus('${p.id}', 'rejected')">رفض</button>
-          </div>
-        </div>
-      `).join('') : 'لا توجد طلبات دفع حالياً.';
     }
 
     async function setVerification(userId, approved) {
