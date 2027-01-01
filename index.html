@@ -1,4 +1,3 @@
-ily_submissions').insert({
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -91,7 +90,7 @@ ily_submissions').insert({
     const SUPABASE_KEY = 'sb_publishable_yqjt1__E9BoYiq6PjkrHLA_6mHZ9CLC';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // 32 نقطة = $0.08 (تقريباً $0.0025 للنقطة، و 960 نقطة في 30 يوماً = $2.40 - $2.50)
+    // 32 نقطة = $0.08 (تقريباً $0.0025 للنقطة، و960 نقطة في 30 يوماً = $2.40 - $2.50)
     const POINT_VALUE_USD = 0.08 / 32;
 
     let currentUser = null;
@@ -99,6 +98,7 @@ ily_submissions').insert({
     let isVerified = false;
     let activeChallenge = null;
     let challengesCache = [];
+    let joinedChallengeIds = new Set();
 
     async function checkSession() {
       const { data: { session } } = await sb.auth.getSession();
@@ -132,6 +132,7 @@ ily_submissions').insert({
 
     async function logout() {
       await sb.auth.signOut();
+      joinedChallengeIds.clear();
       checkSession();
     }
 
@@ -143,7 +144,6 @@ ily_submissions').insert({
         document.getElementById('followersInput').value = currentFollowers;
         document.getElementById('socialUrlInput').value = data.social_url || '';
 
-        // إظهار رابط لوحة الأدمن فقط للأدمن
         if (data.is_admin === true) {
           document.getElementById('adminLink').classList.remove('hidden');
         }
@@ -170,7 +170,6 @@ ily_submissions').insert({
       const url = document.getElementById('socialUrlInput').value.trim();
       if (!url) return alert('أدخلي رابط الحساب أولاً');
 
-      // لا يتم التوثيق تلقائياً — يبقى false حتى يعتمده الأدمن
       const { error } = await sb.from('profiles').update({
         followers_count: followers,
         social_url: url,
@@ -185,6 +184,18 @@ ily_submissions').insert({
       await loadChallenges();
     }
 
+    async function loadJoinedChallenges() {
+      const { data, error } = await sb
+        .from('user_challenges')
+        .select('challenge_id')
+        .eq('user_id', currentUser.id)
+        .eq('status', 'active');
+
+      if (!error && data) {
+        joinedChallengeIds = new Set(data.map(r => r.challenge_id));
+      }
+    }
+
     async function loadChallenges() {
       const { data, error } = await sb
         .from('challenges')
@@ -197,6 +208,9 @@ ily_submissions').insert({
         container.innerHTML = `<div class="card">تعذر جلب التحديات: ${error.message}</div>`;
         return;
       }
+
+      await loadJoinedChallenges();
+
       challengesCache = data || [];
       if (!challengesCache.length) {
         container.innerHTML = `<div class="card">لا توجد تحديات نشطة حالياً.</div>`;
@@ -208,6 +222,7 @@ ily_submissions').insert({
         const targetUsd = cfg.target_usd != null ? Number(cfg.target_usd).toFixed(2) : '2.50';
         const dailyUsd = cfg.daily_usd != null ? Number(cfg.daily_usd).toFixed(2) : '0.08';
         const eligible = isVerified && currentFollowers >= (ch.min_followers || 0);
+        const isJoined = joinedChallengeIds.has(ch.id);
 
         return `
           <div class="card">
@@ -224,10 +239,10 @@ ily_submissions').insert({
               ${cfg.required_hashtag ? `<span class="badge">وسم: ${escapeHtml(cfg.required_hashtag)}</span>` : ''}
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button ${eligible ? '' : 'disabled'} onclick="joinChallenge('${ch.id}')">
-                ${eligible ? 'انضمام للتحدي' : (isVerified ? 'غير مؤهل (أقل من الحد الأدنى)' : 'بانتظار تحقق الأدمن')}
+              <button ${(eligible && !isJoined) ? '' : 'disabled'} onclick="joinChallenge('${ch.id}')">
+                ${isJoined ? 'منضم ✓' : (eligible ? 'انضمام للتحدي' : (isVerified ? 'غير مؤهل (أقل من الحد الأدنى)' : 'بانتظار تحقق الأدمن'))}
               </button>
-              <button class="secondary" ${eligible ? '' : 'disabled'} onclick="openSubmitModal('${ch.id}')">تسليم إثبات اليوم</button>
+              <button class="secondary" ${(eligible && isJoined) ? '' : 'disabled'} onclick="openSubmitModal('${ch.id}')">تسليم إثبات اليوم</button>
             </div>
           </div>
         `;
@@ -235,14 +250,36 @@ ily_submissions').insert({
     }
 
     async function joinChallenge(challengeId) {
+      if (joinedChallengeIds.has(challengeId)) {
+        return alert('أنتِ منضمة لهذا التحدي بالفعل.');
+      }
+
+      const { data: existing } = await sb
+        .from('user_challenges')
+        .select('id')
+        .eq('user_id', currentUser.id)
+        .eq('challenge_id', challengeId)
+        .eq('status', 'active')
+        .maybeSingle();
+
+      if (existing) {
+        joinedChallengeIds.add(challengeId);
+        await loadChallenges();
+        return alert('تم تأكيد انضمامكِ للتحدي.');
+      }
+
       const { error } = await sb.from('user_challenges').insert({
         user_id: currentUser.id,
         challenge_id: challengeId,
         current_streak: 0,
         status: 'active'
       });
+
       if (error) return alert('تعذر الانضمام: ' + error.message);
-      alert('تم الانضمام للتحدي! التزم يومياً حتى لا تفقد التارغت.');
+
+      joinedChallengeIds.add(challengeId);
+      await loadChallenges();
+      alert('تم الانضمام للتحدي! يمكنكِ الآن تسليم إثبات اليوم.');
     }
 
     function openSubmitModal(challengeId) {
