@@ -56,7 +56,7 @@
     </div>
 
     <div id="appArea" class="hidden">
-      <div class="card">
+      <div class="card" id="verifyCard">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <strong>حساب المنصة للتحقق من الأهلية (+200 متابع)</strong>
           <span id="verifyStatus" class="badge wait">غير موثّق</span>
@@ -154,6 +154,7 @@
           document.getElementById('adminLink').classList.remove('hidden');
         }
 
+        const verifyCard = document.getElementById('verifyCard');
         const badge = document.getElementById('verifyStatus');
         const verifyForm = document.getElementById('verifyForm');
         const verifiedNote = document.getElementById('verifiedNote');
@@ -163,12 +164,15 @@
           badge.className = 'badge ok';
           verifyForm.classList.add('hidden');
           verifiedNote.classList.remove('hidden');
+          verifyCard.classList.add('hidden');
         } else if (data.social_url) {
+          verifyCard.classList.remove('hidden');
           badge.textContent = 'قيد مراجعة الأدمن';
           badge.className = 'badge wait';
           verifyForm.classList.remove('hidden');
           verifiedNote.classList.add('hidden');
         } else {
+          verifyCard.classList.remove('hidden');
           badge.textContent = 'غير موثّق';
           badge.className = 'badge wait';
           verifyForm.classList.remove('hidden');
@@ -211,6 +215,14 @@
       }
     }
 
+    function isTwiceDailyPostChallenge(ch) {
+      const cfg = ch.config || {};
+      if (typeof cfg.require_follower_check === 'boolean') return cfg.require_follower_check;
+      const title = String(ch.title || '');
+      const requiredPosts = Number(cfg.required_links || ch.daily_posts_required || 0);
+      return ch.challenge_type === 'social_posts' && (requiredPosts >= 2 || title.includes('مرتين') || title.includes('يومية'));
+    }
+
     async function loadChallenges() {
       const { data, error } = await sb
         .from('challenges')
@@ -232,14 +244,12 @@
         return;
       }
 
-      container.innerHTML = challengesCache.map((ch, idx) => {
+      container.innerHTML = challengesCache.map(ch => {
         const cfg = ch.config || {};
         const targetUsd = cfg.target_usd != null ? Number(cfg.target_usd).toFixed(2) : '2.50';
         const dailyUsd = cfg.daily_usd != null ? Number(cfg.daily_usd).toFixed(2) : '0.08';
 
-        // شرط +200 متابع يطبق على التحدي الأول فقط (أو إذا لم يُعطَّل في config)
-        const isFirstChallenge = idx === challengesCache.length - 1 ? false : (cfg.require_follower_check === true);
-        const needsFollowerCheck = (ch.min_followers || 0) > 0 && (cfg.require_follower_check !== false) && (idx === 0 || isFirstChallenge);
+        const needsFollowerCheck = isTwiceDailyPostChallenge(ch) && (ch.min_followers || 0) > 0;
         const eligible = !needsFollowerCheck || (isVerified && currentFollowers >= (ch.min_followers || 0));
         const isJoined = joinedChallengeIds.has(ch.id);
         const canSubmit = isJoined || eligible;
