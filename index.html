@@ -3,87 +3,81 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>minitasks — تحديات الالتزام</title>
+  <title>لوحة تحكم minitasks</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    :root {
-      --bg: #f8fafc; --card: #ffffff; --primary: #059669;
-      --gold: #f59e0b; --text: #0f172a; --muted: #64748b; --border: #e2e8f0;
-    }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 16px; }
-    .wrap { max-width: 720px; margin: 0 auto; }
-    .top { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 14px 18px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 16px; }
-    .pill { background: #ecfdf5; color: var(--primary); font-weight: 700; padding: 6px 12px; border-radius: 999px; font-size: 14px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
-    .meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--muted); }
-    .badge { background: #f1f5f9; padding: 4px 10px; border-radius: 8px; }
-    .badge.gold { background: #fffbeb; color: #b45309; font-weight: 600; }
-    .badge.ok { background: #ecfdf5; color: #059669; font-weight: 600; }
-    .badge.wait { background: #fef3c7; color: #b45309; font-weight: 600; }
-    button { background: var(--primary); color: #fff; border: 0; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.secondary { background: #e2e8f0; color: var(--text); }
-    input, textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; }
-    .modal { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: none; align-items: center; justify-content: center; padding: 16px; }
-    .modal.open { display: flex; }
-    .modal-box { background: var(--card); width: 100%; max-width: 460px; border-radius: 16px; padding: 20px; }
-    .row { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+    body { font-family: system-ui, sans-serif; background: #f8fafc; margin: 0; padding: 16px; color: #0f172a; }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    input, select, textarea { width: 100%; box-sizing: border-box; padding: 9px; border: 1px solid #cbd5e1; border-radius: 10px; margin-top: 4px; }
+    button { background: #059669; color: #fff; border: 0; padding: 9px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    button.reject { background: #dc2626; }
+    button.secondary { background: #475569; }
+    .item { border-top: 1px solid #e2e8f0; padding-top: 10px; margin-top: 10px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+    pre { background: #f1f5f9; padding: 8px; border-radius: 8px; font-size: 12px; overflow: auto; }
+    .badge { background: #fef3c7; color: #b45309; padding: 3px 8px; border-radius: 8px; font-size: 12px; font-weight: 600; }
     .hidden { display: none; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="top">
-      <div>
-        <strong>minitasks</strong>
-        <div style="font-size:12px;color:var(--muted)">تحديات الالتزام والمكافآت</div>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <span class="pill" id="balancePill">0 نقطة ($0.00)</span>
-        <a href="admin.html" id="adminLink" class="hidden" style="font-size:13px;color:var(--muted);text-decoration:none">لوحة الأدمن</a>
-        <button class="secondary hidden" id="logoutBtn" onclick="logout()">خروج</button>
-      </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h2 style="margin:0">لوحة تحكم minitasks</h2>
+      <a href="index.html">العودة للتطبيق</a>
     </div>
 
-    <div class="card" id="authCard">
-      <h3 style="margin-top:0">تسجيل الدخول / حساب جديد</h3>
-      <input id="emailInput" type="email" placeholder="البريد الإلكتروني" />
-      <input id="passwordInput" type="password" placeholder="كلمة المرور (6 أحرف فأكثر)" />
-      <div style="display:flex;gap:8px;margin-top:12px">
-        <button onclick="login()">تسجيل الدخول</button>
-        <button class="secondary" onclick="signup()">إنشاء حساب</button>
-      </div>
+    <div class="card" id="adminLoginCard">
+      <p style="margin-top:0">سجّلي الدخول بحساب الأدمن أولاً من صفحة التطبيق.</p>
+      <a href="index.html"><button>الذهاب لتسجيل الدخول</button></a>
     </div>
 
-    <div id="appArea" class="hidden">
+    <div id="adminArea" class="hidden">
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <strong>حساب المنصة للتحقق من الأهلية (+200 متابع)</strong>
-          <span id="verifyStatus" class="badge wait">غير موثّق</span>
-        </div>
-        <div id="verifyForm" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-          <input id="followersInput" type="number" placeholder="عدد المتابعين" style="max-width:160px;margin:0" />
-          <input id="socialUrlInput" type="url" placeholder="رابط الحساب" style="flex:1;min-width:200px;margin:0" />
-          <button id="verifyBtn" onclick="saveProfile()">إرسال للتحقق</button>
-        </div>
-        <div id="verifiedNote" class="hidden" style="margin-top:8px;font-size:13px;color:var(--muted)">
-          تم اعتماد حسابكِ. <button class="secondary" style="padding:4px 10px;font-size:12px" onclick="toggleVerifyForm()">تحديث الرابط</button>
-        </div>
+        <h3 style="margin-top:0">طلبات التحقق من الحسابات (+200 متابع)</h3>
+        <div id="verificationsList">جاري التحميل...</div>
       </div>
 
-      <h3>التحديات المتاحة</h3>
-      <div id="challengesList">جاري التحميل...</div>
-    </div>
-  </div>
+      <div class="card">
+        <h3 style="margin-top:0">إضافة تحدٍ جديد</h3>
+        <div class="grid">
+          <label>العنوان <input id="title" required /></label>
+          <label>نوع التحدي
+            <select id="challenge_type">
+              <option value="social_posts">social_posts (منشورات)</option>
+              <option value="story_streak">story_streak (ستوري)</option>
+              <option value="hashtag_campaign">hashtag_campaign (حملة وسم)</option>
+              <option value="custom_checklist">custom_checklist (مخصص)</option>
+            </select>
+          </label>
+          <label>طريقة الإثبات
+            <select id="verification_mode" onchange="syncConfigTemplate()">
+              <option value="links">links (روابط)</option>
+              <option value="text_code">text_code (كود/نص)</option>
+              <option value="screenshot_url">screenshot_url (رابط صورة)</option>
+              <option value="multi_fields">multi_fields (حقول متعددة)</option>
+            </select>
+          </label>
+          <label>المدة (أيام) <input id="duration_days" type="number" value="30" /></label>
+          <label>أقل متابعين <input id="min_followers" type="number" value="200" /></label>
+          <label>نقاط/يوم <input id="points_per_day" type="number" value="32" /></label>
+          <label>مكافأة التارغت <input id="bonus_points" type="number" value="0" /></label>
+        </div>
+        <label style="display:block;margin-top:10px">الوصف <input id="description" /></label>
+        <label style="display:block;margin-top:10px">إعدادات مرنة (JSON)
+          <textarea id="config_json" rows="3">{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"require_follower_check":true,"instructions":"أرسل رابطي المنشورين اليوميين"}</textarea>
+        </label>
+        <button style="margin-top:12px" onclick="createChallenge()">نشر التحدي</button>
+      </div>
 
-  <div class="modal" id="submitModal">
-    <div class="modal-box">
-      <h3 id="modalTitle" style="margin-top:0">تسليم إثبات اليوم</h3>
-      <div id="modalInstructions" style="font-size:13px;color:var(--muted);margin-bottom:10px"></div>
-      <div id="dynamicFields"></div>
-      <div class="row">
-        <button class="secondary" onclick="closeModal()">إلغاء</button>
-        <button onclick="submitProof()">إرسال للمراجعة</button>
+      <div class="card">
+        <h3 style="margin-top:0">التحديات الحالية</h3>
+        <div id="adminChallenges">جاري التحميل...</div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">الإثباتات بانتظار المراجعة</h3>
+        <div id="submissionsList">جاري التحميل...</div>
       </div>
     </div>
   </div>
@@ -93,285 +87,166 @@
     const SUPABASE_KEY = 'sb_publishable_yqjt1__E9BoYiq6PjkrHLA_6mHZ9CLC';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    const POINT_VALUE_USD = 0.08 / 32;
-
-    let currentUser = null;
-    let currentFollowers = 0;
-    let isVerified = false;
-    let activeChallenge = null;
-    let challengesCache = [];
-    let joinedChallengeIds = new Set();
-
-    async function checkSession() {
+    async function init() {
       const { data: { session } } = await sb.auth.getSession();
-      currentUser = session?.user || null;
-      document.getElementById('authCard').classList.toggle('hidden', !!currentUser);
-      document.getElementById('appArea').classList.toggle('hidden', !currentUser);
-      document.getElementById('logoutBtn').classList.toggle('hidden', !currentUser);
-      document.getElementById('adminLink').classList.add('hidden');
-      if (currentUser) {
-        await loadProfile();
-        await loadChallenges();
+      if (!session?.user) return;
+
+      const { data: prof } = await sb.from('profiles').select('is_admin').eq('id', session.user.id).maybeSingle();
+      if (!prof?.is_admin) {
+        document.getElementById('adminLoginCard').innerHTML = '<p>هذا الحساب ليس أدمن.</p>';
+        return;
       }
+
+      document.getElementById('adminLoginCard').classList.add('hidden');
+      document.getElementById('adminArea').classList.remove('hidden');
+      await Promise.all([loadVerifications(), loadAdminChallenges(), loadSubmissions()]);
     }
 
-    async function login() {
-      const email = document.getElementById('emailInput').value.trim();
-      const password = document.getElementById('passwordInput').value;
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) return alert('خطأ في الدخول: ' + error.message);
-      checkSession();
-    }
-
-    async function signup() {
-      const email = document.getElementById('emailInput').value.trim();
-      const password = document.getElementById('passwordInput').value;
-      const { error } = await sb.auth.signUp({ email, password });
-      if (error) return alert('خطأ في إنشاء الحساب: ' + error.message);
-      alert('تم إنشاء الحساب! يمكنكِ الآن تسجيل الدخول.');
-      checkSession();
-    }
-
-    async function logout() {
-      await sb.auth.signOut();
-      joinedChallengeIds.clear();
-      checkSession();
-    }
-
-    function toggleVerifyForm() {
-      document.getElementById('verifyForm').classList.toggle('hidden');
-    }
-
-    async function loadProfile() {
-      const { data } = await sb.from('profiles').select('*').eq('id', currentUser.id).maybeSingle();
-      if (data) {
-        currentFollowers = data.followers_count || 0;
-        isVerified = Boolean(data.is_verified);
-        document.getElementById('followersInput').value = currentFollowers;
-        document.getElementById('socialUrlInput').value = data.social_url || '';
-
-        if (data.is_admin === true) {
-          document.getElementById('adminLink').classList.remove('hidden');
-        }
-
-        const badge = document.getElementById('verifyStatus');
-        const verifyForm = document.getElementById('verifyForm');
-        const verifiedNote = document.getElementById('verifiedNote');
-
-        if (isVerified) {
-          badge.textContent = 'موثّق ومؤهل ✓';
-          badge.className = 'badge ok';
-          verifyForm.classList.add('hidden');
-          verifiedNote.classList.remove('hidden');
-        } else if (data.social_url) {
-          badge.textContent = 'قيد مراجعة الأدمن';
-          badge.className = 'badge wait';
-          verifyForm.classList.remove('hidden');
-          verifiedNote.classList.add('hidden');
-        } else {
-          badge.textContent = 'غير موثّق';
-          badge.className = 'badge wait';
-          verifyForm.classList.remove('hidden');
-          verifiedNote.classList.add('hidden');
-        }
-
-        const pts = data.available_points || 0;
-        document.getElementById('balancePill').textContent = `${pts} نقطة ($${(pts * POINT_VALUE_USD).toFixed(2)})`;
-      }
-    }
-
-    async function saveProfile() {
-      const followers = Number(document.getElementById('followersInput').value || 0);
-      const url = document.getElementById('socialUrlInput').value.trim();
-      if (!url) return alert('أدخلي رابط الحساب أولاً');
-
-      const { error } = await sb.from('profiles').update({
-        followers_count: followers,
-        social_url: url,
-        is_verified: false
-      }).eq('id', currentUser.id);
-
-      if (error) return alert('خطأ في الحفظ: ' + error.message);
-      isVerified = false;
-      currentFollowers = followers;
-      alert('تم إرسال حسابكِ لمراجعة الأدمن للتحقق من عدد المتابعين.');
-      await loadProfile();
-      await loadChallenges();
-    }
-
-    async function loadJoinedChallenges() {
+    async function loadVerifications() {
       const { data, error } = await sb
-        .from('user_challenges')
-        .select('challenge_id')
-        .eq('user_id', currentUser.id)
-        .eq('status', 'active');
+        .from('profiles')
+        .select('id, email, social_url, followers_count, is_verified')
+        .eq('is_verified', false)
+        .not('social_url', 'is', null);
 
-      if (!error && data) {
-        joinedChallengeIds = new Set(data.map(r => r.challenge_id));
+      const box = document.getElementById('verificationsList');
+      if (error) {
+        box.innerHTML = `<div style="color:#dc2626">تعذر جلب الطلبات: ${escapeHtml(error.message)}</div>`;
+        return;
       }
+      if (!data?.length) {
+        box.innerHTML = 'لا توجد حسابات بانتظار التحقق حالياً.';
+        return;
+      }
+
+      box.innerHTML = data.map(p => `
+        <div class="item">
+          <div>
+            <strong>${escapeHtml(p.email || p.id)}</strong>
+            <span class="badge">${p.followers_count || 0} متابع</span>
+            <div style="font-size:12px;color:#475569;word-break:break-all;margin-top:4px">
+              <a href="${escapeAttr(p.social_url)}" target="_blank" rel="noopener">${escapeHtml(p.social_url)}</a>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button onclick="setVerification('${p.id}', true)">اعتماد الحساب</button>
+            <button class="reject" onclick="setVerification('${p.id}', false)">رفض</button>
+          </div>
+        </div>
+      `).join('');
     }
 
-    async function loadChallenges() {
-      const { data, error } = await sb
-        .from('challenges')
-        .select('*')
-        .eq('is_active', true)
+    async function setVerification(userId, approved) {
+      let { error } = await sb.rpc('admin_set_verification', {
+        p_user_id: userId,
+        p_approved: approved
+      });
+
+      if (error) {
+        const payload = approved ? { is_verified: true } : { is_verified: false, social_url: null };
+        const fallback = await sb.from('profiles').update(payload).eq('id', userId);
+        error = fallback.error;
+      }
+
+      if (error) return alert('خطأ في التوثيق: ' + error.message);
+      alert(approved ? 'تم اعتماد الحساب وتأهيله للتحديات.' : 'تم رفض الحساب.');
+      await loadVerifications();
+    }
+
+    function syncConfigTemplate() {
+      const mode = document.getElementById('verification_mode').value;
+      const presets = {
+        links: '{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"أرسل روابط المنشورات"}',
+        text_code: '{"target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"أدخل كود التأكيد اليومي"}',
+        screenshot_url: '{"target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"ضع رابط لقطة الشاشة"}',
+        multi_fields: '{"target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"أدخل الرابط مع شرح مختصر"}'
+      };
+      document.getElementById('config_json').value = presets[mode];
+    }
+
+    async function createChallenge() {
+      let config = {};
+      try { config = JSON.parse(document.getElementById('config_json').value || '{}'); }
+      catch { return alert('صيغة JSON غير صحيحة'); }
+
+      const payload = {
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        challenge_type: document.getElementById('challenge_type').value,
+        verification_mode: document.getElementById('verification_mode').value,
+        duration_days: Number(document.getElementById('duration_days').value || 30),
+        min_followers: Number(document.getElementById('min_followers').value || 200),
+        points_per_day: Number(document.getElementById('points_per_day').value || 32),
+        bonus_points: Number(document.getElementById('bonus_points').value || 0),
+        daily_posts_required: Number(config.required_links || 2),
+        config,
+        is_active: true
+      };
+      if (!payload.title) return alert('أدخلي عنوان التحدي');
+
+      const { error } = await sb.from('challenges').insert(payload);
+      if (error) return alert('خطأ: ' + error.message);
+      alert('تمت إضافة التحدي بنجاح');
+      loadAdminChallenges();
+    }
+
+    async function loadAdminChallenges() {
+      const { data } = await sb.from('challenges').select('*').order('created_at', { ascending: false });
+      document.getElementById('adminChallenges').innerHTML = (data || []).map(c => `
+        <div class="item">
+          <div>
+            <strong>${escapeHtml(c.title)}</strong> (${escapeHtml(c.challenge_type)} / ${escapeHtml(c.verification_mode)})
+            <div style="font-size:12px;color:#64748b">الحالة: ${c.is_active ? 'نشط' : 'متوقف'} | +${c.points_per_day}/يوم</div>
+          </div>
+          <button class="secondary" onclick="toggleActive('${c.id}', ${!c.is_active})">${c.is_active ? 'إيقاف' : 'تفعيل'}</button>
+        </div>
+      `).join('') || 'لا توجد تحديات';
+    }
+
+    async function toggleActive(id, nextState) {
+      const { error } = await sb.from('challenges').update({ is_active: nextState }).eq('id', id);
+      if (error) return alert('خطأ: ' + error.message);
+      loadAdminChallenges();
+    }
+
+    async function loadSubmissions() {
+      const { data } = await sb
+        .from('daily_submissions')
+        .select('*, user_challenges(challenge_id, current_streak, challenges(title, points_per_day))')
+        .eq('status', 'pending')
         .order('created_at', { ascending: false });
 
-      const container = document.getElementById('challengesList');
-      if (error) {
-        container.innerHTML = `<div class="card">تعذر جلب التحديات: ${error.message}</div>`;
-        return;
-      }
-
-      await loadJoinedChallenges();
-
-      challengesCache = data || [];
-      if (!challengesCache.length) {
-        container.innerHTML = `<div class="card">لا توجد تحديات نشطة حالياً.</div>`;
-        return;
-      }
-
-      container.innerHTML = challengesCache.map((ch, idx) => {
-        const cfg = ch.config || {};
-        const targetUsd = cfg.target_usd != null ? Number(cfg.target_usd).toFixed(2) : '2.50';
-        const dailyUsd = cfg.daily_usd != null ? Number(cfg.daily_usd).toFixed(2) : '0.08';
-
-        // شرط +200 متابع يطبق على التحدي الأول فقط (أو إذا لم يُعطَّل في config)
-        const isFirstChallenge = idx === challengesCache.length - 1 ? false : (cfg.require_follower_check === true);
-        const needsFollowerCheck = (ch.min_followers || 0) > 0 && (cfg.require_follower_check !== false) && (idx === 0 || isFirstChallenge);
-        const eligible = !needsFollowerCheck || (isVerified && currentFollowers >= (ch.min_followers || 0));
-        const isJoined = joinedChallengeIds.has(ch.id);
-        const canSubmit = isJoined || eligible;
-
+      document.getElementById('submissionsList').innerHTML = (data || []).map(s => {
+        const pts = s.user_challenges?.challenges?.points_per_day || 32;
         return `
-          <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <strong>${escapeHtml(ch.title)}</strong>
-              <span class="badge gold">الهدف: $${targetUsd}</span>
+          <div class="item">
+            <div style="flex:1">
+              <strong>${escapeHtml(s.user_challenges?.challenges?.title || 'تحدي')}</strong> — اليوم ${s.day_number}
+              <pre>${escapeHtml(JSON.stringify(s.proof_payload || {}, null, 2))}</pre>
             </div>
-            <p style="margin:6px 0;color:var(--muted);font-size:14px">${escapeHtml(ch.description || '')}</p>
-            <div class="meta">
-              <span class="badge">النوع: ${escapeHtml(ch.challenge_type)}</span>
-              <span class="badge">${ch.duration_days} يوم</span>
-              <span class="badge">+${ch.points_per_day} نقطة/يوم ($${dailyUsd})</span>
-              ${needsFollowerCheck ? `<span class="badge">حد أدنى: ${ch.min_followers} متابع</span>` : ''}
-              ${cfg.required_hashtag ? `<span class="badge">وسم: ${escapeHtml(cfg.required_hashtag)}</span>` : ''}
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button ${(eligible && !isJoined) ? '' : 'disabled'} onclick="joinChallenge('${ch.id}')">
-                ${isJoined ? 'منضم ✓' : (eligible ? 'انضمام للتحدي' : (isVerified ? 'غير مؤهل (أقل من الحد الأدنى)' : 'بانتظار تحقق الأدمن'))}
-              </button>
-              <button class="secondary" ${canSubmit ? '' : 'disabled'} onclick="openSubmitModal('${ch.id}')">تسليم إثبات اليوم</button>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button onclick="reviewSub('${s.id}', 'approved')">قبول (+${pts})</button>
+              <button class="reject" onclick="reviewSub('${s.id}', 'rejected')">رفض</button>
             </div>
           </div>
         `;
-      }).join('');
+      }).join('') || 'لا توجد إثباتات معلقة';
     }
 
-    async function joinChallenge(challengeId) {
-      if (joinedChallengeIds.has(challengeId)) {
-        return alert('أنتِ منضمة لهذا التحدي بالفعل.');
-      }
-
-      const { data: existing } = await sb
-        .from('user_challenges')
-        .select('id')
-        .eq('user_id', currentUser.id)
-        .eq('challenge_id', challengeId)
-        .eq('status', 'active')
-        .maybeSingle();
-
-      if (existing) {
-        joinedChallengeIds.add(challengeId);
-        await loadChallenges();
-        return alert('تم تأكيد انضمامكِ للتحدي.');
-      }
-
-      const { error } = await sb.from('user_challenges').insert({
-        user_id: currentUser.id,
-        challenge_id: challengeId,
-        current_streak: 0,
-        status: 'active'
-      });
-
-      if (error) return alert('تعذر الانضمام: ' + error.message);
-
-      joinedChallengeIds.add(challengeId);
-      await loadChallenges();
-      alert('تم الانضمام للتحدي! يمكنكِ الآن تسليم إثبات اليوم.');
-    }
-
-    function openSubmitModal(challengeId) {
-      activeChallenge = challengesCache.find(c => c.id === challengeId);
-      if (!activeChallenge) return;
-
-      const cfg = activeChallenge.config || {};
-      const mode = activeChallenge.verification_mode || 'links';
-      const fields = document.getElementById('dynamicFields');
-      document.getElementById('modalTitle').textContent = `تسليم إثبات: ${activeChallenge.title}`;
-      document.getElementById('modalInstructions').textContent = cfg.instructions || `طريقة الإثبات: ${mode}`;
-
-      if (mode === 'links') {
-        const count = Number(cfg.required_links || activeChallenge.daily_posts_required || 2);
-        fields.innerHTML = Array.from({ length: count }, (_, i) =>
-          `<input type="url" data-key="link_${i + 1}" placeholder="رابط المنشور ${i + 1}" required />`
-        ).join('');
-      } else if (mode === 'text_code') {
-        fields.innerHTML = `<input type="text" data-key="code_or_text" placeholder="أدخل الكود أو النص المطلوب" required />`;
-      } else if (mode === 'screenshot_url') {
-        fields.innerHTML = `<input type="url" data-key="screenshot_url" placeholder="رابط لقطة الشاشة" required />`;
-      } else {
-        fields.innerHTML = `
-          <input type="url" data-key="proof_link" placeholder="رابط الإثبات (اختياري)" />
-          <textarea data-key="notes" rows="3" placeholder="تفاصيل الإنجاز اليومي"></textarea>
-        `;
-      }
-      document.getElementById('submitModal').classList.add('open');
-    }
-
-    function closeModal() { document.getElementById('submitModal').classList.remove('open'); }
-
-    async function submitProof() {
-      if (!activeChallenge) return;
-      const inputs = [...document.querySelectorAll('#dynamicFields [data-key]')];
-      const payload = {};
-      for (const el of inputs) {
-        const val = el.value.trim();
-        if (el.required && !val) return alert('يرجى تعبئة الحقول المطلوبة');
-        payload[el.dataset.key] = val;
-      }
-
-      const { data: uc } = await sb
-        .from('user_challenges')
-        .select('id, current_streak')
-        .eq('user_id', currentUser.id)
-        .eq('challenge_id', activeChallenge.id)
-        .eq('status', 'active')
-        .maybeSingle();
-
-      if (!uc) return alert('انضم للتحدي أولاً قبل تسليم الإثبات.');
-
-      const { error } = await sb.from('daily_submissions').insert({
-        user_challenge_id: uc.id,
-        user_id: currentUser.id,
-        day_number: (uc.current_streak || 0) + 1,
-        proof_url_1: payload.link_1 || payload.screenshot_url || payload.proof_link || 'payload-only',
-        proof_url_2: payload.link_2 || null,
-        proof_payload: payload,
-        status: 'pending'
-      });
-
-      if (error) return alert('خطأ أثناء الإرسال: ' + error.message);
-      alert('تم إرسال الإثبات للمراجعة!');
-      closeModal();
+    async function reviewSub(subId, status) {
+      const { error } = await sb.rpc('review_submission', { p_submission_id: subId, p_status: status });
+      if (error) return alert('خطأ: ' + error.message);
+      loadSubmissions();
     }
 
     function escapeHtml(s) {
       return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
+    function escapeAttr(s) {
+      return String(s).replace(/"/g, '&quot;');
+    }
 
-    checkSession();
+    init();
   </script>
 </body>
 </html>
