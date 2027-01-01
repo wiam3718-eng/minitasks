@@ -7,7 +7,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     body { font-family: system-ui, sans-serif; background: #f8fafc; margin: 0; padding: 16px; color: #0f172a; }
-    .wrap { max-width: 860px; margin: 0 auto; }
+    .wrap { max-width: 880px; margin: 0 auto; }
     .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; margin-bottom: 14px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
     input, select, textarea { width: 100%; box-sizing: border-box; padding: 9px; border: 1px solid #cbd5e1; border-radius: 10px; margin-top: 4px; }
@@ -34,12 +34,12 @@
 
     <div id="adminArea" class="hidden">
       <div class="card">
-        <h3 style="margin-top:0">طلبات التحقق من الحسابات (+200 متابع)</h3>
+        <h3 style="margin-top:0">طلبات التحقق من الحسابات</h3>
         <div id="verificationsList">جاري التحميل...</div>
       </div>
 
       <div class="card">
-        <h3 style="margin-top:0">إضافة تحدٍ جديد</h3>
+        <h3 style="margin-top:0">إضافة تحدٍ جديد (بشروطه ووسائطه الخاصة)</h3>
         <div class="grid">
           <label>العنوان <input id="title" required /></label>
           <label>نوع التحدي
@@ -59,13 +59,23 @@
             </select>
           </label>
           <label>المدة (أيام) <input id="duration_days" type="number" value="30" /></label>
-          <label>أقل متابعين <input id="min_followers" type="number" value="200" /></label>
+          <label>شرط متابعين لهذا التحدي
+            <select id="require_follower_check">
+              <option value="true">نعم (يتطلب تحقق الحساب)</option>
+              <option value="false">لا (مفتوح للجميع)</option>
+            </select>
+          </label>
+          <label>أقل متابعين للتحدي <input id="min_followers" type="number" value="200" /></label>
           <label>نقاط/يوم <input id="points_per_day" type="number" value="32" /></label>
-          <label>مكافأة التارغت <input id="bonus_points" type="number" value="0" /></label>
+          <label>عدد الروابط المطلوبة <input id="required_links" type="number" value="2" /></label>
+          <label>الهدف بالدولار ($) <input id="target_usd" type="number" step="0.01" value="2.50" /></label>
+          <label>قيمة اليوم بالدولار ($) <input id="daily_usd" type="number" step="0.01" value="0.08" /></label>
+          <label>الوسم المطلوب <input id="required_hashtag" placeholder="#minitasks" /></label>
         </div>
         <label style="display:block;margin-top:10px">الوصف <input id="description" /></label>
-        <label style="display:block;margin-top:10px">إعدادات مرنة (JSON)
-          <textarea id="config_json" rows="3">{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"require_follower_check":true,"instructions":"أرسل رابطي المنشورين اليوميين"}</textarea>
+        <label style="display:block;margin-top:10px">تعليمات التسليم الخاصة بالتحدي <input id="instructions" value="أرسل روابط المنشورات المطلوبة لهذا التحدي" /></label>
+        <label style="display:block;margin-top:10px">JSON متقدم (اختياري — يُحدّث تلقائياً)
+          <textarea id="config_json" rows="2"></textarea>
         </label>
         <button style="margin-top:12px" onclick="createChallenge()">نشر التحدي</button>
       </div>
@@ -87,7 +97,23 @@
     const SUPABASE_KEY = 'sb_publishable_yqjt1__E9BoYiq6PjkrHLA_6mHZ9CLC';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    function buildConfigFromForm() {
+      return {
+        require_follower_check: document.getElementById('require_follower_check').value === 'true',
+        required_links: Number(document.getElementById('required_links').value || 2),
+        required_hashtag: document.getElementById('required_hashtag').value.trim(),
+        target_usd: Number(document.getElementById('target_usd').value || 2.5),
+        daily_usd: Number(document.getElementById('daily_usd').value || 0.08),
+        instructions: document.getElementById('instructions').value.trim()
+      };
+    }
+
+    function syncConfigTemplate() {
+      document.getElementById('config_json').value = JSON.stringify(buildConfigFromForm());
+    }
+
     async function init() {
+      syncConfigTemplate();
       const { data: { session } } = await sb.auth.getSession();
       if (!session?.user) return;
 
@@ -137,37 +163,24 @@
     }
 
     async function setVerification(userId, approved) {
-      let { error } = await sb.rpc('admin_set_verification', {
-        p_user_id: userId,
-        p_approved: approved
-      });
-
+      let { error } = await sb.rpc('admin_set_verification', { p_user_id: userId, p_approved: approved });
       if (error) {
         const payload = approved ? { is_verified: true } : { is_verified: false, social_url: null };
         const fallback = await sb.from('profiles').update(payload).eq('id', userId);
         error = fallback.error;
       }
-
       if (error) return alert('خطأ في التوثيق: ' + error.message);
-      alert(approved ? 'تم اعتماد الحساب وتأهيله للتحديات.' : 'تم رفض الحساب.');
+      alert(approved ? 'تم اعتماد الحساب.' : 'تم رفض الحساب.');
       await loadVerifications();
     }
 
-    function syncConfigTemplate() {
-      const mode = document.getElementById('verification_mode').value;
-      const presets = {
-        links: '{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"أرسل روابط المنشورات"}',
-        text_code: '{"target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"أدخل كود التأكيد اليومي"}',
-        screenshot_url: '{"target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"ضع رابط لقطة الشاشة"}',
-        multi_fields: '{"target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"أدخل الرابط مع شرح مختصر"}'
-      };
-      document.getElementById('config_json').value = presets[mode];
-    }
-
     async function createChallenge() {
-      let config = {};
-      try { config = JSON.parse(document.getElementById('config_json').value || '{}'); }
-      catch { return alert('صيغة JSON غير صحيحة'); }
+      let config = buildConfigFromForm();
+      const rawJson = document.getElementById('config_json').value.trim();
+      if (rawJson) {
+        try { config = { ...config, ...JSON.parse(rawJson) }; }
+        catch { return alert('صيغة JSON غير صحيحة'); }
+      }
 
       const payload = {
         title: document.getElementById('title').value.trim(),
@@ -175,9 +188,9 @@
         challenge_type: document.getElementById('challenge_type').value,
         verification_mode: document.getElementById('verification_mode').value,
         duration_days: Number(document.getElementById('duration_days').value || 30),
-        min_followers: Number(document.getElementById('min_followers').value || 200),
+        min_followers: config.require_follower_check ? Number(document.getElementById('min_followers').value || 200) : 0,
         points_per_day: Number(document.getElementById('points_per_day').value || 32),
-        bonus_points: Number(document.getElementById('bonus_points').value || 0),
+        bonus_points: 0,
         daily_posts_required: Number(config.required_links || 2),
         config,
         is_active: true
@@ -192,15 +205,18 @@
 
     async function loadAdminChallenges() {
       const { data } = await sb.from('challenges').select('*').order('created_at', { ascending: false });
-      document.getElementById('adminChallenges').innerHTML = (data || []).map(c => `
-        <div class="item">
-          <div>
-            <strong>${escapeHtml(c.title)}</strong> (${escapeHtml(c.challenge_type)} / ${escapeHtml(c.verification_mode)})
-            <div style="font-size:12px;color:#64748b">الحالة: ${c.is_active ? 'نشط' : 'متوقف'} | +${c.points_per_day}/يوم</div>
+      document.getElementById('adminChallenges').innerHTML = (data || []).map(c => {
+        const reqCheck = c.config?.require_follower_check ? `شرط ${c.min_followers || 200} متابع` : 'بدون شرط متابعين';
+        return `
+          <div class="item">
+            <div>
+              <strong>${escapeHtml(c.title)}</strong> (${escapeHtml(c.verification_mode)} | ${reqCheck})
+              <div style="font-size:12px;color:#64748b">الحالة: ${c.is_active ? 'نشط' : 'متوقف'} | +${c.points_per_day}/يوم</div>
+            </div>
+            <button class="secondary" onclick="toggleActive('${c.id}', ${!c.is_active})">${c.is_active ? 'إيقاف' : 'تفعيل'}</button>
           </div>
-          <button class="secondary" onclick="toggleActive('${c.id}', ${!c.is_active})">${c.is_active ? 'إيقاف' : 'تفعيل'}</button>
-        </div>
-      `).join('') || 'لا توجد تحديات';
+        `;
+      }).join('') || 'لا توجد تحديات';
     }
 
     async function toggleActive(id, nextState) {
@@ -245,6 +261,9 @@
     function escapeAttr(s) {
       return String(s).replace(/"/g, '&quot;');
     }
+
+    ['require_follower_check','min_followers','required_links','target_usd','daily_usd','required_hashtag','instructions']
+      .forEach(id => document.addEventListener('input', e => { if (e.target.id === id) syncConfigTemplate(); }));
 
     init();
   </script>
