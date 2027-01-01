@@ -23,7 +23,7 @@
     button { background: var(--primary); color: #fff; border: 0; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.secondary { background: #e2e8f0; color: var(--text); }
-    input, textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; }
+    input, textarea, select { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; }
     .modal { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: none; align-items: center; justify-content: center; padding: 16px; }
     .modal.open { display: flex; }
     .modal-box { background: var(--card); width: 100%; max-width: 460px; border-radius: 16px; padding: 20px; }
@@ -38,8 +38,9 @@
         <strong>minitasks</strong>
         <div style="font-size:12px;color:var(--muted)">تحديات الالتزام والمكافآت</div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="pill" id="balancePill">0 نقطة ($0.00)</span>
+        <button class="secondary hidden" id="editVerifyBtn" style="padding:6px 10px;font-size:12px" onclick="openVerifyEditor()">تحديث التحقق</button>
         <a href="admin.html" id="adminLink" class="hidden" style="font-size:13px;color:var(--muted);text-decoration:none">لوحة الأدمن</a>
         <button class="secondary hidden" id="logoutBtn" onclick="logout()">خروج</button>
       </div>
@@ -58,16 +59,13 @@
     <div id="appArea" class="hidden">
       <div class="card" id="verifyCard">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <strong>حساب المنصة للتحقق من الأهلية (+200 متابع)</strong>
+          <strong>التحقق من الحساب (للتحديات التي تشترط ذلك)</strong>
           <span id="verifyStatus" class="badge wait">غير موثّق</span>
         </div>
-        <div id="verifyForm" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
           <input id="followersInput" type="number" placeholder="عدد المتابعين" style="max-width:160px;margin:0" />
           <input id="socialUrlInput" type="url" placeholder="رابط الحساب" style="flex:1;min-width:200px;margin:0" />
-          <button id="verifyBtn" onclick="saveProfile()">إرسال للتحقق</button>
-        </div>
-        <div id="verifiedNote" class="hidden" style="margin-top:8px;font-size:13px;color:var(--muted)">
-          تم اعتماد حسابكِ. <button class="secondary" style="padding:4px 10px;font-size:12px" onclick="toggleVerifyForm()">تحديث الرابط</button>
+          <button onclick="saveProfile()">إرسال للتحقق</button>
         </div>
       </div>
 
@@ -79,7 +77,8 @@
   <div class="modal" id="submitModal">
     <div class="modal-box">
       <h3 id="modalTitle" style="margin-top:0">تسليم إثبات اليوم</h3>
-      <div id="modalInstructions" style="font-size:13px;color:var(--muted);margin-bottom:10px"></div>
+      <select id="modalChallengeSelect" onchange="onModalChallengeChange()"></select>
+      <div id="modalInstructions" style="font-size:13px;color:var(--muted);margin:10px 0"></div>
       <div id="dynamicFields"></div>
       <div class="row">
         <button class="secondary" onclick="closeModal()">إلغاء</button>
@@ -100,7 +99,7 @@
     let isVerified = false;
     let activeChallenge = null;
     let challengesCache = [];
-    let joinedChallengeIds = new Set();
+    let joinedMap = new Map(); // challenge_id -> user_challenge_id
 
     async function checkSession() {
       const { data: { session } } = await sb.auth.getSession();
@@ -109,6 +108,7 @@
       document.getElementById('appArea').classList.toggle('hidden', !currentUser);
       document.getElementById('logoutBtn').classList.toggle('hidden', !currentUser);
       document.getElementById('adminLink').classList.add('hidden');
+      document.getElementById('editVerifyBtn').classList.add('hidden');
       if (currentUser) {
         await loadProfile();
         await loadChallenges();
@@ -134,54 +134,43 @@
 
     async function logout() {
       await sb.auth.signOut();
-      joinedChallengeIds.clear();
+      joinedMap.clear();
       checkSession();
     }
 
-    function toggleVerifyForm() {
-      document.getElementById('verifyForm').classList.toggle('hidden');
+    function openVerifyEditor() {
+      document.getElementById('verifyCard').classList.remove('hidden');
     }
 
     async function loadProfile() {
       const { data } = await sb.from('profiles').select('*').eq('id', currentUser.id).maybeSingle();
-      if (data) {
-        currentFollowers = data.followers_count || 0;
-        isVerified = Boolean(data.is_verified);
-        document.getElementById('followersInput').value = currentFollowers;
-        document.getElementById('socialUrlInput').value = data.social_url || '';
+      if (!data) return;
 
-        if (data.is_admin === true) {
-          document.getElementById('adminLink').classList.remove('hidden');
-        }
+      currentFollowers = Number(data.followers_count || 0);
+      isVerified = Boolean(data.is_verified);
+      document.getElementById('followersInput').value = currentFollowers;
+      document.getElementById('socialUrlInput').value = data.social_url || '';
 
-        const verifyCard = document.getElementById('verifyCard');
-        const badge = document.getElementById('verifyStatus');
-        const verifyForm = document.getElementById('verifyForm');
-        const verifiedNote = document.getElementById('verifiedNote');
-
-        if (isVerified) {
-          badge.textContent = 'موثّق ومؤهل ✓';
-          badge.className = 'badge ok';
-          verifyForm.classList.add('hidden');
-          verifiedNote.classList.remove('hidden');
-          verifyCard.classList.add('hidden');
-        } else if (data.social_url) {
-          verifyCard.classList.remove('hidden');
-          badge.textContent = 'قيد مراجعة الأدمن';
-          badge.className = 'badge wait';
-          verifyForm.classList.remove('hidden');
-          verifiedNote.classList.add('hidden');
-        } else {
-          verifyCard.classList.remove('hidden');
-          badge.textContent = 'غير موثّق';
-          badge.className = 'badge wait';
-          verifyForm.classList.remove('hidden');
-          verifiedNote.classList.add('hidden');
-        }
-
-        const pts = data.available_points || 0;
-        document.getElementById('balancePill').textContent = `${pts} نقطة ($${(pts * POINT_VALUE_USD).toFixed(2)})`;
+      if (data.is_admin === true) {
+        document.getElementById('adminLink').classList.remove('hidden');
       }
+
+      const verifyCard = document.getElementById('verifyCard');
+      const editVerifyBtn = document.getElementById('editVerifyBtn');
+      const badge = document.getElementById('verifyStatus');
+
+      if (isVerified) {
+        verifyCard.classList.add('hidden');
+        editVerifyBtn.classList.remove('hidden');
+      } else {
+        verifyCard.classList.remove('hidden');
+        editVerifyBtn.classList.add('hidden');
+        badge.textContent = data.social_url ? 'قيد مراجعة الأدمن' : 'غير موثّق';
+        badge.className = 'badge wait';
+      }
+
+      const pts = data.available_points || 0;
+      document.getElementById('balancePill').textContent = `${pts} نقطة ($${(pts * POINT_VALUE_USD).toFixed(2)})`;
     }
 
     async function saveProfile() {
@@ -198,7 +187,7 @@
       if (error) return alert('خطأ في الحفظ: ' + error.message);
       isVerified = false;
       currentFollowers = followers;
-      alert('تم إرسال حسابكِ لمراجعة الأدمن للتحقق من عدد المتابعين.');
+      alert('تم إرسال حسابكِ لمراجعة الأدمن.');
       await loadProfile();
       await loadChallenges();
     }
@@ -206,21 +195,13 @@
     async function loadJoinedChallenges() {
       const { data, error } = await sb
         .from('user_challenges')
-        .select('challenge_id')
-        .eq('user_id', currentUser.id)
-        .eq('status', 'active');
+        .select('id, challenge_id')
+        .eq('user_id', currentUser.id);
 
+      joinedMap.clear();
       if (!error && data) {
-        joinedChallengeIds = new Set(data.map(r => r.challenge_id));
+        data.forEach(r => joinedMap.set(r.challenge_id, r.id));
       }
-    }
-
-    function isTwiceDailyPostChallenge(ch) {
-      const cfg = ch.config || {};
-      if (typeof cfg.require_follower_check === 'boolean') return cfg.require_follower_check;
-      const title = String(ch.title || '');
-      const requiredPosts = Number(cfg.required_links || ch.daily_posts_required || 0);
-      return ch.challenge_type === 'social_posts' && (requiredPosts >= 2 || title.includes('مرتين') || title.includes('يومية'));
     }
 
     async function loadChallenges() {
@@ -237,7 +218,6 @@
       }
 
       await loadJoinedChallenges();
-
       challengesCache = data || [];
       if (!challengesCache.length) {
         container.innerHTML = `<div class="card">لا توجد تحديات نشطة حالياً.</div>`;
@@ -249,10 +229,11 @@
         const targetUsd = cfg.target_usd != null ? Number(cfg.target_usd).toFixed(2) : '2.50';
         const dailyUsd = cfg.daily_usd != null ? Number(cfg.daily_usd).toFixed(2) : '0.08';
 
-        const needsFollowerCheck = isTwiceDailyPostChallenge(ch) && (ch.min_followers || 0) > 0;
-        const eligible = !needsFollowerCheck || (isVerified && currentFollowers >= (ch.min_followers || 0));
-        const isJoined = joinedChallengeIds.has(ch.id);
-        const canSubmit = isJoined || eligible;
+        // الشرط خاص بهذا التحدي فقط وليس بالمنصة كلها
+        const requiresCheck = cfg.require_follower_check === true;
+        const minFollowers = Number(ch.min_followers || 0);
+        const meetsChallengeCondition = !requiresCheck || (isVerified && currentFollowers >= minFollowers);
+        const isJoined = joinedMap.has(ch.id);
 
         return `
           <div class="card">
@@ -265,14 +246,14 @@
               <span class="badge">النوع: ${escapeHtml(ch.challenge_type)}</span>
               <span class="badge">${ch.duration_days} يوم</span>
               <span class="badge">+${ch.points_per_day} نقطة/يوم ($${dailyUsd})</span>
-              ${needsFollowerCheck ? `<span class="badge">حد أدنى: ${ch.min_followers} متابع</span>` : ''}
+              ${requiresCheck && minFollowers > 0 ? `<span class="badge">شرط التحدي: ${minFollowers}+ متابع</span>` : ''}
               ${cfg.required_hashtag ? `<span class="badge">وسم: ${escapeHtml(cfg.required_hashtag)}</span>` : ''}
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button ${(eligible && !isJoined) ? '' : 'disabled'} onclick="joinChallenge('${ch.id}')">
-                ${isJoined ? 'منضم ✓' : (eligible ? 'انضمام للتحدي' : (isVerified ? 'غير مؤهل (أقل من الحد الأدنى)' : 'بانتظار تحقق الأدمن'))}
+              <button ${(meetsChallengeCondition && !isJoined) ? '' : 'disabled'} onclick="joinChallenge('${ch.id}')">
+                ${isJoined ? 'منضم ✓' : (meetsChallengeCondition ? 'انضمام للتحدي' : 'يتطلب تحقق شروط التحدي')}
               </button>
-              <button class="secondary" ${canSubmit ? '' : 'disabled'} onclick="openSubmitModal('${ch.id}')">تسليم إثبات اليوم</button>
+              <button class="secondary" ${isJoined ? '' : 'disabled'} onclick="openSubmitModal('${ch.id}')">تسليم إثبات اليوم</button>
             </div>
           </div>
         `;
@@ -280,40 +261,42 @@
     }
 
     async function joinChallenge(challengeId) {
-      if (joinedChallengeIds.has(challengeId)) {
+      if (joinedMap.has(challengeId)) {
         return alert('أنتِ منضمة لهذا التحدي بالفعل.');
       }
 
-      const { data: existing } = await sb
+      const { data, error } = await sb
         .from('user_challenges')
+        .insert({
+          user_id: currentUser.id,
+          challenge_id: challengeId,
+          current_streak: 0,
+          status: 'active'
+        })
         .select('id')
-        .eq('user_id', currentUser.id)
-        .eq('challenge_id', challengeId)
-        .eq('status', 'active')
-        .maybeSingle();
-
-      if (existing) {
-        joinedChallengeIds.add(challengeId);
-        await loadChallenges();
-        return alert('تم تأكيد انضمامكِ للتحدي.');
-      }
-
-      const { error } = await sb.from('user_challenges').insert({
-        user_id: currentUser.id,
-        challenge_id: challengeId,
-        current_streak: 0,
-        status: 'active'
-      });
+        .single();
 
       if (error) return alert('تعذر الانضمام: ' + error.message);
 
-      joinedChallengeIds.add(challengeId);
+      joinedMap.set(challengeId, data.id);
       await loadChallenges();
-      alert('تم الانضمام للتحدي! يمكنكِ الآن تسليم إثبات اليوم.');
+      alert('تم الانضمام للتحدي!');
     }
 
     function openSubmitModal(challengeId) {
-      activeChallenge = challengesCache.find(c => c.id === challengeId);
+      const select = document.getElementById('modalChallengeSelect');
+      const joinedChallenges = challengesCache.filter(c => joinedMap.has(c.id));
+      select.innerHTML = joinedChallenges.map(c =>
+        `<option value="${c.id}" ${c.id === challengeId ? 'selected' : ''}>${escapeHtml(c.title)}</option>`
+      ).join('');
+
+      onModalChallengeChange();
+      document.getElementById('submitModal').classList.add('open');
+    }
+
+    function onModalChallengeChange() {
+      const challengeId = document.getElementById('modalChallengeSelect').value;
+      activeChallenge = challengesCache.find(c => c.id === challengeId) || challengesCache[0];
       if (!activeChallenge) return;
 
       const cfg = activeChallenge.config || {};
@@ -337,7 +320,6 @@
           <textarea data-key="notes" rows="3" placeholder="تفاصيل الإنجاز اليومي"></textarea>
         `;
       }
-      document.getElementById('submitModal').classList.add('open');
     }
 
     function closeModal() { document.getElementById('submitModal').classList.remove('open'); }
@@ -352,20 +334,23 @@
         payload[el.dataset.key] = val;
       }
 
-      const { data: uc } = await sb
-        .from('user_challenges')
-        .select('id, current_streak')
-        .eq('user_id', currentUser.id)
-        .eq('challenge_id', activeChallenge.id)
-        .eq('status', 'active')
-        .maybeSingle();
+      let ucId = joinedMap.get(activeChallenge.id);
+      if (!ucId) {
+        const { data: uc } = await sb
+          .from('user_challenges')
+          .select('id')
+          .eq('user_id', currentUser.id)
+          .eq('challenge_id', activeChallenge.id)
+          .maybeSingle();
+        ucId = uc?.id;
+      }
 
-      if (!uc) return alert('انضم للتحدي أولاً قبل تسليم الإثبات.');
+      if (!ucId) return alert('انضم للتحدي أولاً قبل تسليم الإثبات.');
 
       const { error } = await sb.from('daily_submissions').insert({
-        user_challenge_id: uc.id,
+        user_challenge_id: ucId,
         user_id: currentUser.id,
-        day_number: (uc.current_streak || 0) + 1,
+        day_number: 1,
         proof_url_1: payload.link_1 || payload.screenshot_url || payload.proof_link || 'payload-only',
         proof_url_2: payload.link_2 || null,
         proof_payload: payload,
