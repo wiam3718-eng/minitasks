@@ -20,6 +20,7 @@
     .badge.gold { background: #fffbeb; color: #b45309; font-weight: 600; }
     .badge.ok { background: #ecfdf5; color: #059669; font-weight: 600; }
     .badge.wait { background: #fef3c7; color: #b45309; font-weight: 600; }
+    .inline-verify { background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 12px; margin: 10px 0 12px; }
     button { background: var(--primary); color: #fff; border: 0; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.secondary { background: #e2e8f0; color: var(--text); }
@@ -40,7 +41,7 @@
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="pill" id="balancePill">0 نقطة ($0.00)</span>
-        <button class="secondary hidden" id="editVerifyBtn" style="padding:6px 10px;font-size:12px" onclick="openVerifyEditor()">تحديث التحقق</button>
+        <button class="secondary hidden" id="editVerifyBtn" style="padding:6px 10px;font-size:12px" onclick="toggleForceVerifyEditor()">تحديث التحقق</button>
         <a href="admin.html" id="adminLink" class="hidden" style="font-size:13px;color:var(--muted);text-decoration:none">لوحة الأدمن</a>
         <button class="secondary hidden" id="logoutBtn" onclick="logout()">خروج</button>
       </div>
@@ -57,18 +58,6 @@
     </div>
 
     <div id="appArea" class="hidden">
-      <div class="card" id="verifyCard">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <strong>التحقق من الحساب (للتحديات التي تشترط ذلك)</strong>
-          <span id="verifyStatus" class="badge wait">غير موثّق</span>
-        </div>
-        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-          <input id="followersInput" type="number" placeholder="عدد المتابعين" style="max-width:160px;margin:0" />
-          <input id="socialUrlInput" type="url" placeholder="رابط الحساب" style="flex:1;min-width:200px;margin:0" />
-          <button onclick="saveProfile()">إرسال للتحقق</button>
-        </div>
-      </div>
-
       <h3>التحديات المتاحة</h3>
       <div id="challengesList">جاري التحميل...</div>
     </div>
@@ -96,10 +85,12 @@
 
     let currentUser = null;
     let currentFollowers = 0;
+    let currentSocialUrl = '';
     let isVerified = false;
+    let forceVerifyEditor = false;
     let activeChallenge = null;
     let challengesCache = [];
-    let joinedMap = new Map(); // challenge_id -> user_challenge_id
+    let joinedMap = new Map();
 
     async function checkSession() {
       const { data: { session } } = await sb.auth.getSession();
@@ -135,11 +126,13 @@
     async function logout() {
       await sb.auth.signOut();
       joinedMap.clear();
+      forceVerifyEditor = false;
       checkSession();
     }
 
-    function openVerifyEditor() {
-      document.getElementById('verifyCard').classList.remove('hidden');
+    async function toggleForceVerifyEditor() {
+      forceVerifyEditor = !forceVerifyEditor;
+      await loadChallenges();
     }
 
     async function loadProfile() {
@@ -147,35 +140,25 @@
       if (!data) return;
 
       currentFollowers = Number(data.followers_count || 0);
+      currentSocialUrl = data.social_url || '';
       isVerified = Boolean(data.is_verified);
-      document.getElementById('followersInput').value = currentFollowers;
-      document.getElementById('socialUrlInput').value = data.social_url || '';
 
       if (data.is_admin === true) {
         document.getElementById('adminLink').classList.remove('hidden');
       }
-
-      const verifyCard = document.getElementById('verifyCard');
-      const editVerifyBtn = document.getElementById('editVerifyBtn');
-      const badge = document.getElementById('verifyStatus');
-
       if (isVerified) {
-        verifyCard.classList.add('hidden');
-        editVerifyBtn.classList.remove('hidden');
-      } else {
-        verifyCard.classList.remove('hidden');
-        editVerifyBtn.classList.add('hidden');
-        badge.textContent = data.social_url ? 'قيد مراجعة الأدمن' : 'غير موثّق';
-        badge.className = 'badge wait';
+        document.getElementById('editVerifyBtn').classList.remove('hidden');
       }
 
       const pts = data.available_points || 0;
       document.getElementById('balancePill').textContent = `${pts} نقطة ($${(pts * POINT_VALUE_USD).toFixed(2)})`;
     }
 
-    async function saveProfile() {
-      const followers = Number(document.getElementById('followersInput').value || 0);
-      const url = document.getElementById('socialUrlInput').value.trim();
+    async function saveChallengeVerification(challengeId) {
+      const followersEl = document.getElementById(`followers_${challengeId}`);
+      const urlEl = document.getElementById(`social_${challengeId}`);
+      const followers = Number(followersEl?.value || 0);
+      const url = (urlEl?.value || '').trim();
       if (!url) return alert('أدخلي رابط الحساب أولاً');
 
       const { error } = await sb.from('profiles').update({
@@ -185,9 +168,11 @@
       }).eq('id', currentUser.id);
 
       if (error) return alert('خطأ في الحفظ: ' + error.message);
-      isVerified = false;
       currentFollowers = followers;
-      alert('تم إرسال حسابكِ لمراجعة الأدمن.');
+      currentSocialUrl = url;
+      isVerified = false;
+      forceVerifyEditor = false;
+      alert('تم إرسال حسابكِ لمراجعة الأدمن للتحقق من شرط هذا التحدي.');
       await loadProfile();
       await loadChallenges();
     }
@@ -229,11 +214,28 @@
         const targetUsd = cfg.target_usd != null ? Number(cfg.target_usd).toFixed(2) : '2.50';
         const dailyUsd = cfg.daily_usd != null ? Number(cfg.daily_usd).toFixed(2) : '0.08';
 
-        // الشرط خاص بهذا التحدي فقط وليس بالمنصة كلها
         const requiresCheck = cfg.require_follower_check === true;
         const minFollowers = Number(ch.min_followers || 0);
         const meetsChallengeCondition = !requiresCheck || (isVerified && currentFollowers >= minFollowers);
         const isJoined = joinedMap.has(ch.id);
+
+        const showInlineVerify = requiresCheck && (!isVerified || forceVerifyEditor);
+        const statusText = isVerified ? 'موثّق ✓' : (currentSocialUrl ? 'قيد مراجعة الأدمن' : 'غير موثّق');
+        const statusClass = isVerified ? 'ok' : 'wait';
+
+        const inlineVerifyHtml = showInlineVerify ? `
+          <div class="inline-verify">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:13px">شرط هذا التحدي (${minFollowers || 200}+ متابع)</strong>
+              <span class="badge ${statusClass}">${statusText}</span>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+              <input id="followers_${ch.id}" type="number" value="${currentFollowers}" placeholder="عدد المتابعين" style="max-width:140px;margin:0" />
+              <input id="social_${ch.id}" type="url" value="${escapeAttr(currentSocialUrl)}" placeholder="رابط الحساب" style="flex:1;min-width:180px;margin:0" />
+              <button onclick="saveChallengeVerification('${ch.id}')">إرسال للتحقق</button>
+            </div>
+          </div>
+        ` : '';
 
         return `
           <div class="card">
@@ -249,9 +251,10 @@
               ${requiresCheck && minFollowers > 0 ? `<span class="badge">شرط التحدي: ${minFollowers}+ متابع</span>` : ''}
               ${cfg.required_hashtag ? `<span class="badge">وسم: ${escapeHtml(cfg.required_hashtag)}</span>` : ''}
             </div>
+            ${inlineVerifyHtml}
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button ${(meetsChallengeCondition && !isJoined) ? '' : 'disabled'} onclick="joinChallenge('${ch.id}')">
-                ${isJoined ? 'منضم ✓' : (meetsChallengeCondition ? 'انضمام للتحدي' : 'يتطلب تحقق شروط التحدي')}
+                ${isJoined ? 'منضم ✓' : (meetsChallengeCondition ? 'انضمام للتحدي' : 'أكمل شرط التحدي أولاً')}
               </button>
               <button class="secondary" ${isJoined ? '' : 'disabled'} onclick="openSubmitModal('${ch.id}')">تسليم إثبات اليوم</button>
             </div>
@@ -364,6 +367,9 @@
 
     function escapeHtml(s) {
       return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+    function escapeAttr(s) {
+      return String(s).replace(/"/g, '&quot;');
     }
 
     checkSession();
