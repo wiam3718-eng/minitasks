@@ -33,13 +33,11 @@
     </div>
 
     <div id="adminArea" class="hidden">
-      <!-- 1. اعتماد الحسابات -->
       <div class="card">
         <h3 style="margin-top:0">طلبات التحقق من الحسابات (+200 متابع)</h3>
         <div id="verificationsList">جاري التحميل...</div>
       </div>
 
-      <!-- 2. إضافة تحدٍ جديد -->
       <div class="card">
         <h3 style="margin-top:0">إضافة تحدٍ جديد</h3>
         <div class="grid">
@@ -67,18 +65,16 @@
         </div>
         <label style="display:block;margin-top:10px">الوصف <input id="description" /></label>
         <label style="display:block;margin-top:10px">إعدادات مرنة (JSON)
-          <textarea id="config_json" rows="3">{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"instructions":"أرسل رابطي المنشورين اليوميين"}</textarea>
+          <textarea id="config_json" rows="3">{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"require_follower_check":true,"instructions":"أرسل رابطي المنشورين اليوميين"}</textarea>
         </label>
         <button style="margin-top:12px" onclick="createChallenge()">نشر التحدي</button>
       </div>
 
-      <!-- 3. التحديات الحالية -->
       <div class="card">
         <h3 style="margin-top:0">التحديات الحالية</h3>
         <div id="adminChallenges">جاري التحميل...</div>
       </div>
 
-      <!-- 4. الإثباتات -->
       <div class="card">
         <h3 style="margin-top:0">الإثباتات بانتظار المراجعة</h3>
         <div id="submissionsList">جاري التحميل...</div>
@@ -103,9 +99,7 @@
 
       document.getElementById('adminLoginCard').classList.add('hidden');
       document.getElementById('adminArea').classList.remove('hidden');
-      loadVerifications();
-      loadAdminChallenges();
-      loadSubmissions();
+      await Promise.all([loadVerifications(), loadAdminChallenges(), loadSubmissions()]);
     }
 
     async function loadVerifications() {
@@ -117,7 +111,7 @@
 
       const box = document.getElementById('verificationsList');
       if (error) {
-        box.innerHTML = `<div style="color:#dc2626">تعذر جلب الطلبات: ${error.message}</div>`;
+        box.innerHTML = `<div style="color:#dc2626">تعذر جلب الطلبات: ${escapeHtml(error.message)}</div>`;
         return;
       }
       if (!data?.length) {
@@ -143,22 +137,29 @@
     }
 
     async function setVerification(userId, approved) {
-      const payload = approved
-        ? { is_verified: true }
-        : { is_verified: false, social_url: null };
-      const { error } = await sb.from('profiles').update(payload).eq('id', userId);
-      if (error) return alert('خطأ: ' + error.message);
+      let { error } = await sb.rpc('admin_set_verification', {
+        p_user_id: userId,
+        p_approved: approved
+      });
+
+      if (error) {
+        const payload = approved ? { is_verified: true } : { is_verified: false, social_url: null };
+        const fallback = await sb.from('profiles').update(payload).eq('id', userId);
+        error = fallback.error;
+      }
+
+      if (error) return alert('خطأ في التوثيق: ' + error.message);
       alert(approved ? 'تم اعتماد الحساب وتأهيله للتحديات.' : 'تم رفض الحساب.');
-      loadVerifications();
+      await loadVerifications();
     }
 
     function syncConfigTemplate() {
       const mode = document.getElementById('verification_mode').value;
       const presets = {
-        links: '{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"instructions":"أرسل روابط المنشورات"}',
-        text_code: '{"target_usd":2.5,"daily_usd":0.08,"instructions":"أدخل كود التأكيد اليومي"}',
-        screenshot_url: '{"target_usd":2.5,"daily_usd":0.08,"instructions":"ضع رابط لقطة الشاشة"}',
-        multi_fields: '{"target_usd":2.5,"daily_usd":0.08,"instructions":"أدخل الرابط مع شرح مختصر"}'
+        links: '{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"أرسل روابط المنشورات"}',
+        text_code: '{"target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"أدخل كود التأكيد اليومي"}',
+        screenshot_url: '{"target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"ضع رابط لقطة الشاشة"}',
+        multi_fields: '{"target_usd":2.5,"daily_usd":0.08,"require_follower_check":false,"instructions":"أدخل الرابط مع شرح مختصر"}'
       };
       document.getElementById('config_json').value = presets[mode];
     }
