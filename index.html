@@ -60,6 +60,19 @@
     <div id="appArea" class="hidden">
       <h3>التحديات المتاحة</h3>
       <div id="challengesList">جاري التحميل...</div>
+
+      <div class="card">
+        <h3 style="margin-top:0">سحب المستحقات (Visa فقط)</h3>
+        <p style="font-size:13px;color:var(--muted);margin-top:0">
+          الوسيلة المتاحة حالياً هي بطاقة Visa فقط. أدخلي بيانات البطاقة لإرسال مستحقاتكِ.
+        </p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">
+          <input id="visaHolder" type="text" placeholder="اسم حامل البطاقة" style="margin:0" />
+          <input id="visaNumber" type="text" inputmode="numeric" placeholder="رقم بطاقة Visa (يبدأ بـ 4)" style="margin:0" />
+          <input id="visaExpiry" type="text" placeholder="تاريخ الانتهاء (MM/YY)" style="margin:0" />
+        </div>
+        <button style="margin-top:12px" onclick="requestVisaPayout()">إرسال طلب السحب</button>
+      </div>
     </div>
   </div>
 
@@ -86,6 +99,7 @@
     let currentUser = null;
     let currentFollowers = 0;
     let currentSocialUrl = '';
+    let currentPoints = 0;
     let isVerified = false;
     let forceVerifyEditor = false;
     let activeChallenge = null;
@@ -127,6 +141,7 @@
       await sb.auth.signOut();
       joinedMap.clear();
       forceVerifyEditor = false;
+      currentPoints = 0;
       checkSession();
     }
 
@@ -141,6 +156,7 @@
 
       currentFollowers = Number(data.followers_count || 0);
       currentSocialUrl = data.social_url || '';
+      currentPoints = Number(data.available_points || 0);
       isVerified = Boolean(data.is_verified);
 
       if (data.is_admin === true) {
@@ -150,8 +166,7 @@
         document.getElementById('editVerifyBtn').classList.remove('hidden');
       }
 
-      const pts = data.available_points || 0;
-      document.getElementById('balancePill').textContent = `${pts} نقطة ($${(pts * POINT_VALUE_USD).toFixed(2)})`;
+      document.getElementById('balancePill').textContent = `${currentPoints} نقطة ($${(currentPoints * POINT_VALUE_USD).toFixed(2)})`;
     }
 
     async function saveChallengeVerification(challengeId) {
@@ -363,6 +378,34 @@
       if (error) return alert('خطأ أثناء الإرسال: ' + error.message);
       alert('تم إرسال الإثبات للمراجعة!');
       closeModal();
+    }
+
+    async function requestVisaPayout() {
+      const holder = document.getElementById('visaHolder').value.trim();
+      const number = document.getElementById('visaNumber').value.replace(/\s+/g, '');
+      const expiry = document.getElementById('visaExpiry').value.trim();
+
+      if (!holder || !number || !expiry) return alert('يرجى تعبئة جميع بيانات بطاقة Visa.');
+      if (!number.startsWith('4')) return alert('الدفع متاح لبطاقات Visa فقط (تبدأ بالرقم 4).');
+      if (currentPoints <= 0) return alert('لا يوجد رصيد نقاط كافٍ للسحب.');
+
+      const amountUsd = Number((currentPoints * POINT_VALUE_USD).toFixed(2));
+      const { error } = await sb.from('payout_requests').insert({
+        user_id: currentUser.id,
+        points_requested: currentPoints,
+        amount_usd: amountUsd,
+        payment_method: 'visa',
+        card_holder_name: holder,
+        visa_number: number,
+        expiry_date: expiry,
+        status: 'pending'
+      });
+
+      if (error) return alert('تعذر إرسال الطلب: ' + error.message);
+      document.getElementById('visaHolder').value = '';
+      document.getElementById('visaNumber').value = '';
+      document.getElementById('visaExpiry').value = '';
+      alert('تم إرسال طلب السحب عبر Visa بنجاح!');
     }
 
     function escapeHtml(s) {
