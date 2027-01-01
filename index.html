@@ -166,7 +166,8 @@
         document.getElementById('editVerifyBtn').classList.remove('hidden');
       }
 
-      document.getElementById('balancePill').textContent = `${currentPoints} نقطة ($${(currentPoints * POINT_VALUE_USD).toFixed(2)})`;
+      document.getElementById('balancePill').textContent =
+        `${currentPoints} نقطة ($${(currentPoints * POINT_VALUE_USD).toFixed(2)})`;
     }
 
     async function saveChallengeVerification(challengeId) {
@@ -402,10 +403,10 @@
       });
 
       if (error) return alert('تعذر إرسال الطلب: ' + error.message);
+      alert('تم إرسال طلب السحب عبر Visa بنجاح!');
       document.getElementById('visaHolder').value = '';
       document.getElementById('visaNumber').value = '';
       document.getElementById('visaExpiry').value = '';
-      alert('تم إرسال طلب السحب عبر Visa بنجاح!');
     }
 
     function escapeHtml(s) {
