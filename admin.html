@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة تحكم minitasks</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f8fafc; margin: 0; padding: 16px; color: #0f172a; }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    input, select, textarea { width: 100%; box-sizing: border-box; padding: 9px; border: 1px solid #cbd5e1; border-radius: 10px; margin-top: 4px; }
+    button { background: #059669; color: #fff; border: 0; padding: 9px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    button.reject { background: #dc2626; }
+    button.secondary { background: #475569; }
+    .item { border-top: 1px solid #e2e8f0; padding-top: 10px; margin-top: 10px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+    pre { background: #f1f5f9; padding: 8px; border-radius: 8px; font-size: 12px; overflow: auto; }
+    .badge { background: #fef3c7; color: #b45309; padding: 3px 8px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h2 style="margin:0">لوحة تحكم minitasks</h2>
+      <a href="index.html">العودة للتطبيق</a>
+    </div>
+
+    <div class="card" id="adminLoginCard">
+      <p style="margin-top:0">سجّلي الدخول بحساب الأدمن أولاً من صفحة التطبيق.</p>
+      <a href="index.html"><button>الذهاب لتسجيل الدخول</button></a>
+    </div>
+
+    <div id="adminArea" class="hidden">
+      <!-- 1. اعتماد الحسابات -->
+      <div class="card">
+        <h3 style="margin-top:0">طلبات التحقق من الحسابات (+200 متابع)</h3>
+        <div id="verificationsList">جاري التحميل...</div>
+      </div>
+
+      <!-- 2. إضافة تحدٍ جديد -->
+      <div class="card">
+        <h3 style="margin-top:0">إضافة تحدٍ جديد</h3>
+        <div class="grid">
+          <label>العنوان <input id="title" required /></label>
+          <label>نوع التحدي
+            <select id="challenge_type">
+              <option value="social_posts">social_posts (منشورات)</option>
+              <option value="story_streak">story_streak (ستوري)</option>
+              <option value="hashtag_campaign">hashtag_campaign (حملة وسم)</option>
+              <option value="custom_checklist">custom_checklist (مخصص)</option>
+            </select>
+          </label>
+          <label>طريقة الإثبات
+            <select id="verification_mode" onchange="syncConfigTemplate()">
+              <option value="links">links (روابط)</option>
+              <option value="text_code">text_code (كود/نص)</option>
+              <option value="screenshot_url">screenshot_url (رابط صورة)</option>
+              <option value="multi_fields">multi_fields (حقول متعددة)</option>
+            </select>
+          </label>
+          <label>المدة (أيام) <input id="duration_days" type="number" value="30" /></label>
+          <label>أقل متابعين <input id="min_followers" type="number" value="200" /></label>
+          <label>نقاط/يوم <input id="points_per_day" type="number" value="32" /></label>
+          <label>مكافأة التارغت <input id="bonus_points" type="number" value="0" /></label>
+        </div>
+        <label style="display:block;margin-top:10px">الوصف <input id="description" /></label>
+        <label style="display:block;margin-top:10px">إعدادات مرنة (JSON)
+          <textarea id="config_json" rows="3">{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"instructions":"أرسل رابطي المنشورين اليوميين"}</textarea>
+        </label>
+        <button style="margin-top:12px" onclick="createChallenge()">نشر التحدي</button>
+      </div>
+
+      <!-- 3. التحديات الحالية -->
+      <div class="card">
+        <h3 style="margin-top:0">التحديات الحالية</h3>
+        <div id="adminChallenges">جاري التحميل...</div>
+      </div>
+
+      <!-- 4. الإثباتات -->
+      <div class="card">
+        <h3 style="margin-top:0">الإثباتات بانتظار المراجعة</h3>
+        <div id="submissionsList">جاري التحميل...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://jvcyodbzwywjmbgxxaqp.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_yqjt1__E9BoYiq6PjkrHLA_6mHZ9CLC';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    async function init() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session?.user) return;
+
+      const { data: prof } = await sb.from('profiles').select('is_admin').eq('id', session.user.id).maybeSingle();
+      if (!prof?.is_admin) {
+        document.getElementById('adminLoginCard').innerHTML = '<p>هذا الحساب ليس أدمن.</p>';
+        return;
+      }
+
+      document.getElementById('adminLoginCard').classList.add('hidden');
+      document.getElementById('adminArea').classList.remove('hidden');
+      loadVerifications();
+      loadAdminChallenges();
+      loadSubmissions();
+    }
+
+    async function loadVerifications() {
+      const { data, error } = await sb
+        .from('profiles')
+        .select('id, email, social_url, followers_count, is_verified')
+        .eq('is_verified', false)
+        .not('social_url', 'is', null);
+
+      const box = document.getElementById('verificationsList');
+      if (error) {
+        box.innerHTML = `<div style="color:#dc2626">تعذر جلب الطلبات: ${error.message}</div>`;
+        return;
+      }
+      if (!data?.length) {
+        box.innerHTML = 'لا توجد حسابات بانتظار التحقق حالياً.';
+        return;
+      }
+
+      box.innerHTML = data.map(p => `
+        <div class="item">
+          <div>
+            <strong>${escapeHtml(p.email || p.id)}</strong>
+            <span class="badge">${p.followers_count || 0} متابع</span>
+            <div style="font-size:12px;color:#475569;word-break:break-all;margin-top:4px">
+              <a href="${escapeAttr(p.social_url)}" target="_blank" rel="noopener">${escapeHtml(p.social_url)}</a>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button onclick="setVerification('${p.id}', true)">اعتماد الحساب</button>
+            <button class="reject" onclick="setVerification('${p.id}', false)">رفض</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function setVerification(userId, approved) {
+      const payload = approved
+        ? { is_verified: true }
+        : { is_verified: false, social_url: null };
+      const { error } = await sb.from('profiles').update(payload).eq('id', userId);
+      if (error) return alert('خطأ: ' + error.message);
+      alert(approved ? 'تم اعتماد الحساب وتأهيله للتحديات.' : 'تم رفض الحساب.');
+      loadVerifications();
+    }
+
+    function syncConfigTemplate() {
+      const mode = document.getElementById('verification_mode').value;
+      const presets = {
+        links: '{"required_links":2,"required_hashtag":"#minitasks","target_usd":2.5,"daily_usd":0.08,"instructions":"أرسل روابط المنشورات"}',
+        text_code: '{"target_usd":2.5,"daily_usd":0.08,"instructions":"أدخل كود التأكيد اليومي"}',
+        screenshot_url: '{"target_usd":2.5,"daily_usd":0.08,"instructions":"ضع رابط لقطة الشاشة"}',
+        multi_fields: '{"target_usd":2.5,"daily_usd":0.08,"instructions":"أدخل الرابط مع شرح مختصر"}'
+      };
+      document.getElementById('config_json').value = presets[mode];
+    }
+
+    async function createChallenge() {
+      let config = {};
+      try { config = JSON.parse(document.getElementById('config_json').value || '{}'); }
+      catch { return alert('صيغة JSON غير صحيحة'); }
+
+      const payload = {
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        challenge_type: document.getElementById('challenge_type').value,
+        verification_mode: document.getElementById('verification_mode').value,
+        duration_days: Number(document.getElementById('duration_days').value || 30),
+        min_followers: Number(document.getElementById('min_followers').value || 200),
+        points_per_day: Number(document.getElementById('points_per_day').value || 32),
+        bonus_points: Number(document.getElementById('bonus_points').value || 0),
+        daily_posts_required: Number(config.required_links || 2),
+        config,
+        is_active: true
+      };
+      if (!payload.title) return alert('أدخلي عنوان التحدي');
+
+      const { error } = await sb.from('challenges').insert(payload);
+      if (error) return alert('خطأ: ' + error.message);
+      alert('تمت إضافة التحدي بنجاح');
+      loadAdminChallenges();
+    }
+
+    async function loadAdminChallenges() {
+      const { data } = await sb.from('challenges').select('*').order('created_at', { ascending: false });
+      document.getElementById('adminChallenges').innerHTML = (data || []).map(c => `
+        <div class="item">
+          <div>
+            <strong>${escapeHtml(c.title)}</strong> (${escapeHtml(c.challenge_type)} / ${escapeHtml(c.verification_mode)})
+            <div style="font-size:12px;color:#64748b">الحالة: ${c.is_active ? 'نشط' : 'متوقف'} | +${c.points_per_day}/يوم</div>
+          </div>
+          <button class="secondary" onclick="toggleActive('${c.id}', ${!c.is_active})">${c.is_active ? 'إيقاف' : 'تفعيل'}</button>
+        </div>
+      `).join('') || 'لا توجد تحديات';
+    }
+
+    async function toggleActive(id, nextState) {
+      const { error } = await sb.from('challenges').update({ is_active: nextState }).eq('id', id);
+      if (error) return alert('خطأ: ' + error.message);
+      loadAdminChallenges();
+    }
+
+    async function loadSubmissions() {
+      const { data } = await sb
+        .from('daily_submissions')
+        .select('*, user_challenges(challenge_id, current_streak, challenges(title, points_per_day))')
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false });
+
+      document.getElementById('submissionsList').innerHTML = (data || []).map(s => {
+        const pts = s.user_challenges?.challenges?.points_per_day || 32;
+        return `
+          <div class="item">
+            <div style="flex:1">
+              <strong>${escapeHtml(s.user_challenges?.challenges?.title || 'تحدي')}</strong> — اليوم ${s.day_number}
+              <pre>${escapeHtml(JSON.stringify(s.proof_payload || {}, null, 2))}</pre>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button onclick="reviewSub('${s.id}', 'approved')">قبول (+${pts})</button>
+              <button class="reject" onclick="reviewSub('${s.id}', 'rejected')">رفض</button>
+            </div>
+          </div>
+        `;
+      }).join('') || 'لا توجد إثباتات معلقة';
+    }
+
+    async function reviewSub(subId, status) {
+      const { error } = await sb.rpc('review_submission', { p_submission_id: subId, p_status: status });
+      if (error) return alert('خطأ: ' + error.message);
+      loadSubmissions();
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+    function escapeAttr(s) {
+      return String(s).replace(/"/g, '&quot;');
+    }
+
+    init();
+  </script>
+</body>
+</html>
